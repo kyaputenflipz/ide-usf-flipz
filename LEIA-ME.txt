@@ -1,23 +1,30 @@
-﻿IDE USF 1.0.0 - Índice de Desempenho por médico (MIM@UF)
+﻿IDE USF 1.1.0 - Índice de Desempenho por médico (MIM@UF)
 =========================================================
 
-CRIAR O PROGRAMA (no FlipzMark1, só uma vez por versão)
-1. Descompacte esta pasta.
-2. Faça duplo clique em  build.bat
-   (Se não tiver Python: instale em https://www.python.org/downloads/ e marque
-   "Add python.exe to PATH" durante a instalação. Não precisa de admin.)
-3. No fim abre-se a pasta  dist  com o ficheiro  IDE USF.exe
+OBTER O PROGRAMA
+- O IDE USF.exe é criado automaticamente pelo GitHub:
+  https://github.com/kyaputenflipz/ide-usf-flipz/releases/latest
+- (Alternativa: num PC com Python, duplo clique em build.bat -> pasta dist.)
+
+ATUALIZAÇÕES
+- Ao abrir, o programa verifica se há versão nova. Se houver, aparece o botão
+  "Nova versão x.y.z" no topo: clique, "Atualizar agora", e o programa reinicia sozinho.
+- Também pode clicar em "Procurar atualizações" no canto inferior esquerdo.
+- Se o .exe estiver numa pasta partilhada e outra pessoa o tiver aberto, a atualização
+  pode falhar: feche-o nos outros computadores e tente outra vez.
 
 USAR NO COMPUTADOR DO TRABALHO
 1. Copie  IDE USF.exe  para a pasta que quiser (ex.: Downloads\ide_flipz).
 2. Duplo clique. Abre uma janela do Edge com o programa.
    (Se aparecer "O Windows protegeu o PC": Mais informações -> Executar mesmo assim.)
 3. Escolha o mês, clique em "Obter dados", introduza o utilizador e a password do MIM@UF.
-4. Veja a visão geral da USF e cada médico; os indicadores "manual" podem ser
-   preenchidos à mão. "PDF" cria o relatório completo.
+4. Veja a visão geral da USF e cada médico. "PDF" cria o relatório completo.
+   Os internamentos evitáveis (365) são da unidade e vêm do P02.01.R01, do último mês
+   com dados (chegam com meses de atraso); podem ser corrigidos à mão.
 
 ONDE FICAM OS DADOS
 - Ao lado do .exe é criada a pasta "IDE USF - dados" (definições e meses já obtidos).
+  Se algo falhar a obter dados, a subpasta "diagnostico" guarda páginas do portal para análise.
 - Ao exportar PDF escolhe o que incluir (visão geral e/ou médicos, um ficheiro ou um por médico)
   e o Windows pergunta onde guardar.
 - Idioma (Português/English) e tema: em Definições, sem precisar de palavra-passe.

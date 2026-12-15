@@ -275,3 +275,11 @@ details.analysis > summary .sumtxt { font-weight: 400; color: var(--muted); font
 html[data-theme="dark"] .s-ic.xx { background: #000; border: 1px solid #333; }
 .s-ic.ig { background: linear-gradient(45deg, #f9a825, #e1306c 55%, #833ab4); }
 .s-ic.li { background: #0a66c2; font-family: Arial, sans-serif; font-size: 15px; }
+
+/* 1.1.0: atualizações, avisos e valores da unidade */
+.btn.update { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.btn.update:hover { background: var(--accent); color: var(--on-accent); }
+.upd-link { font-weight: 500; font-size: 11px; margin-top: 4px; }
+.upd-notes { white-space: pre-wrap; font: inherit; font-size: 13px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; max-height: 240px; overflow: auto; margin: 6px 0 0; }
+.warnbox { color: var(--text); background: var(--warn-bg); border: 1px solid var(--warn-line); padding: 8px 12px; border-radius: var(--radius-sm); margin: 0; white-space: pre-line; }
+.unit-note { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }

@@ -32,6 +32,10 @@
         <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
         <span data-i18n="fetch">Obter dados</span>
       </button>
+      <button class="btn update hidden" id="btnUpdate">
+        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></svg>
+        <span id="btnUpdateTxt"></span>
+      </button>
       <button class="btn" id="btnPdf" title="Exportar PDF" data-i18n-title="pdf_title" disabled>
         <svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6"/></svg>
         <span>PDF</span>
@@ -48,7 +52,7 @@
   <div class="layout">
     <aside class="sidebar">
       <nav id="sidebar" aria-label="Médicos"></nav>
-      <div class="credits">IDE USF v<span id="verTxt"></span><br><span data-i18n="created">Criado por</span> <button class="author-link" id="authorBtn" data-i18n-title="author_title" title="Ver redes sociais">José Filipe Pinheiro</button><br><span class="muted">kyaputenflipz</span></div>
+      <div class="credits">IDE USF v<span id="verTxt"></span><br><span data-i18n="created">Criado por</span> <button class="author-link" id="authorBtn" data-i18n-title="author_title" title="Ver redes sociais">José Filipe Pinheiro</button><br><span class="muted">kyaputenflipz</span><br><button class="author-link upd-link" id="checkUpd" data-i18n="upd_check">Procurar atualizações</button></div>
     </aside>
     <main id="main" class="main"></main>
   </div>
@@ -80,6 +84,18 @@
     <p id="progMsg" class="muted">A preparar…</p>
     <p id="progError" class="error hidden"></p>
     <div class="dlg-actions"><button class="btn hidden" id="progClose" data-i18n="close">Fechar</button></div>
+  </div>
+</dialog>
+
+<!-- Atualização -->
+<dialog id="dlgUpdate" class="dialog">
+  <div class="dlg-body">
+    <h2 data-i18n="upd_title">Atualização disponível</h2>
+    <p id="updText"></p>
+    <div id="updNotesWrap"><h4 data-i18n="upd_notes">O que mudou</h4><pre id="updNotes" class="upd-notes"></pre></div>
+    <p id="updMsg" class="muted hidden"></p>
+    <p id="updErr" class="error hidden"></p>
+    <div class="dlg-actions"><button class="btn" id="updLater" data-i18n="upd_later">Agora não</button><button class="btn primary" id="updGo" data-i18n="upd_go">Atualizar agora</button></div>
   </div>
 </dialog>
 

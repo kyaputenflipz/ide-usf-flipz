@@ -89,7 +89,8 @@ function computeDoctor(doc, run) {
   const manual = run.manual?.[doc.raw_name] || {};
   const items = S.cfg.indicators.map(ind => {
     const row = doc.rows[ind.codigo] || null;
-    const manualVal = manual[ind.codigo];
+    // valores manuais guardados com o código antigo (ex.: 435 era FL até à versão 1.1.0)
+    const manualVal = manual[ind.codigo] ?? manual[String(ind.codigo).replace(/ FX$/, " FL")];
     let value = null, source = "none";
     if (manualVal !== undefined && manualVal !== null) { value = manualVal; source = "manual"; }
     else if (row && row.valor !== null) { value = row.valor; source = "portal"; }
@@ -439,7 +440,8 @@ function indicatorTableHTML(d, printable) {
       res = `<span class="chip ${it.status}">${it.value === null ? T("no_value") : fmt(it.value)}</span>`;
     }
     const sc = it.ratio * 2;
-    h += `<tr><td><span class="ind-code">${esc(it.ind.codigo)}</span><span class="ind-name">${esc(it.name)}</span>${it.ind.manual ? `<span class="tag-manual">${T("tag_manual")}</span>` : ""}</td>
+    const unitNote = it.row?.unidade && it.source !== "manual" ? `<span class="unit-note">${esc(T("unit_note", it.row.periodo))}</span>` : "";
+    h += `<tr><td><span class="ind-code">${esc(it.ind.codigo)}</span><span class="ind-name">${esc(it.name)}</span>${it.ind.manual ? `<span class="tag-manual">${T("tag_manual")}</span>` : ""}${unitNote}</td>
       <td class="num">${res}</td><td class="range">${rangeExpected(it.ind)}</td><td class="range">${rangeAccepted(it.ind)}</td>
       <td class="num"><span class="score-bar"><i style="width:${it.ratio * 100}%"></i></span>${fmt(sc, 2)}</td>
       <td class="num">${fmt(+it.ind.peso)}</td><td class="num"><b>${fmt(it.points, 2)}</b></td></tr>`;
@@ -649,7 +651,7 @@ function showProgress(period) {
   const dlg = $("#dlgProgress");
   $("#progTitle").textContent = T("prog_title", periodLabel(period));
   $("#progMsg").textContent = T("preparing");
-  $("#progError").classList.add("hidden");
+  $("#progError").className = "error hidden";
   $("#progClose").classList.add("hidden");
   $(".progress").classList.add("indet");
   $("#progBar").style.width = "0";
@@ -666,9 +668,17 @@ function showProgress(period) {
       $("#progClose").classList.remove("hidden"); $(".progress").classList.remove("indet");
       return;
     }
-    dlg.close();
     await refreshState();
     await loadPeriod(period);
+    if (st.avisos?.length) {
+      $("#progTitle").textContent = T("prog_warn");
+      $("#progMsg").textContent = "";
+      const box = $("#progError"); box.textContent = st.avisos.join("\n");
+      box.className = "warnbox"; $("#progClose").classList.remove("hidden");
+      $(".progress").classList.remove("indet"); $("#progBar").style.width = "100%";
+      return;
+    }
+    dlg.close();
     toast(T("t_updated", periodLabel(period)));
   };
   poll();
@@ -836,6 +846,57 @@ async function loadPeriod(p) {
   render();
 }
 
+/* ------------------------------------------------------------ atualizações (GitHub) */
+async function checkUpdate(manual) {
+  let r;
+  try { r = await api("/api/update/check" + (manual ? "?force=1" : "")); } catch (e) { if (manual) toast(T("upd_err_check"), 6000); return; }
+  S.update = r;
+  if (r.available) {
+    $("#btnUpdateTxt").textContent = T("upd_btn", r.latest);
+    $("#btnUpdate").classList.remove("hidden");
+    if (manual) openUpdate();
+  } else if (manual) {
+    toast(r.error ? T("upd_err_check") : T("upd_none", window.IDE_VERSION), 6000);
+  }
+}
+function openUpdate() {
+  const r = S.update; if (!r) return;
+  $("#updText").textContent = T("upd_text", window.IDE_VERSION, r.latest);
+  $("#updNotes").textContent = r.notes || "";
+  $("#updNotesWrap").classList.toggle("hidden", !r.notes);
+  $("#updMsg").classList.add("hidden"); $("#updErr").classList.add("hidden");
+  $("#updGo").disabled = false; $("#updLater").disabled = false;
+  $("#dlgUpdate").showModal();
+}
+async function applyUpdate() {
+  $("#updGo").disabled = true; $("#updLater").disabled = true;
+  $("#updErr").classList.add("hidden");
+  $("#updMsg").textContent = T("upd_dl"); $("#updMsg").classList.remove("hidden");
+  let r;
+  try { r = await api("/api/update/apply", {}); }
+  catch (e) { r = { ok: false, error: e.message }; }
+  if (!r.ok) {
+    $("#updMsg").classList.add("hidden");
+    const err = r.uptodate ? T("upd_none", window.IDE_VERSION) : (r.error || "") + (r.page || S.update?.page ? "\n" + T("upd_manual", r.page || S.update.page) : "");
+    $("#updErr").textContent = err; $("#updErr").style.whiteSpace = "pre-line"; $("#updErr").classList.remove("hidden");
+    $("#updLater").disabled = false;
+    return;
+  }
+  $("#updMsg").textContent = T("upd_restart");
+  // a versão nova arranca no mesmo endereço; quando responder, recarrega-se a página
+  const started = Date.now();
+  await new Promise(res => setTimeout(res, 2500));
+  const tryReload = async () => {
+    try {
+      const x = await fetch("/api/state", { headers: { "X-Token": window.IDE_TOKEN }, cache: "no-store" });
+      if (x.ok) { const j = await x.json(); if (j.version && j.version !== window.IDE_VERSION) return location.reload(); }
+    } catch (e) {}
+    if (Date.now() - started < 60000) setTimeout(tryReload, 1000);
+    else { $("#updMsg").classList.add("hidden"); $("#updErr").textContent = T("upd_manual", S.update?.page || ""); $("#updErr").classList.remove("hidden"); $("#updLater").disabled = false; }
+  };
+  tryReload();
+}
+
 async function init() {
   const st = await refreshState();
   window.I18N.set(S.cfg.lang || "pt"); window.I18N.applyStatic();
@@ -858,6 +919,11 @@ async function init() {
   $$("[data-social]").forEach(b => b.onclick = () => api("/api/open_link", { key: b.dataset.social }).catch(() => {}));
   $("#btnTheme").onclick = () => setTheme({ auto: "light", light: "dark", dark: "auto" }[S.cfg.theme || "auto"]);
   if (st.job?.running) showProgress(st.job.period);
+  $("#btnUpdate").onclick = openUpdate;
+  $("#checkUpd").onclick = () => checkUpdate(true);
+  $("#updLater").onclick = () => $("#dlgUpdate").close();
+  $("#updGo").onclick = applyUpdate;
+  setTimeout(() => checkUpdate(false), 1500);
   // sinal de vida (o programa fecha quando a janela é fechada)
   const ping = () => fetch("/api/ping", { headers: { "X-Token": window.IDE_TOKEN } }).catch(() => {});
   ping(); setInterval(ping, 5000);
