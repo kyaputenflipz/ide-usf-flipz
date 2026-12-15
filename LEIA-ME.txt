@@ -1,0 +1,28 @@
+﻿IDE USF 1.0.0 - Índice de Desempenho por médico (MIM@UF)
+=========================================================
+
+CRIAR O PROGRAMA (no FlipzMark1, só uma vez por versão)
+1. Descompacte esta pasta.
+2. Faça duplo clique em  build.bat
+   (Se não tiver Python: instale em https://www.python.org/downloads/ e marque
+   "Add python.exe to PATH" durante a instalação. Não precisa de admin.)
+3. No fim abre-se a pasta  dist  com o ficheiro  IDE USF.exe
+
+USAR NO COMPUTADOR DO TRABALHO
+1. Copie  IDE USF.exe  para a pasta que quiser (ex.: Downloads\ide_flipz).
+2. Duplo clique. Abre uma janela do Edge com o programa.
+   (Se aparecer "O Windows protegeu o PC": Mais informações -> Executar mesmo assim.)
+3. Escolha o mês, clique em "Obter dados", introduza o utilizador e a password do MIM@UF.
+4. Veja a visão geral da USF e cada médico; os indicadores "manual" podem ser
+   preenchidos à mão. "PDF" cria o relatório completo.
+
+ONDE FICAM OS DADOS
+- Ao lado do .exe é criada a pasta "IDE USF - dados" (definições e meses já obtidos).
+- Ao exportar PDF escolhe o que incluir (visão geral e/ou médicos, um ficheiro ou um por médico)
+  e o Windows pergunta onde guardar.
+- Idioma (Português/English) e tema: em Definições, sem precisar de palavra-passe.
+- Definições: utilizador admin / palavra-passe admin (pode mudar).
+
+Criado por José Filipe Pinheiro - kyaputenflipz
+
+NÃO PRECISA DE: Chrome, chromedriver, Excel, macros nem direitos de administrador.
