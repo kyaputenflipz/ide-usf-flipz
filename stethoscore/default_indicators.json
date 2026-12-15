@@ -264,7 +264,7 @@
   "manual": false
  },
  {
-  "codigo": "2020.435.01 FL",
+  "codigo": "2020.435.01 FX",
   "nome": "435 - Proporção utentes com vacina gripe gratuita SNS",
   "dimensao": "Gestão da Saúde",
   "min_aceit": 62,
@@ -272,7 +272,7 @@
   "max_esper": 100,
   "max_aceit": 100,
   "peso": 1.2,
-  "manual": true
+  "manual": false
  },
  {
   "codigo": "2013.020.01 FL",
@@ -371,7 +371,7 @@
   "max_esper": 100,
   "max_aceit": 100,
   "peso": 1.5,
-  "manual": true
+  "manual": false
  },
  {
   "codigo": "2015.314.01 FL",

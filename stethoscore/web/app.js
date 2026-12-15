@@ -1,5 +1,5 @@
 "use strict";
-/* IDE USF — interface · criado por José Filipe Pinheiro (kyaputenflipz) */
+/* Stethoscore — interface · criado por José Filipe Pinheiro (kyaputenflipz) */
 
 const S = {
   cfg: null, runs: [], period: null, run: null, view: "overview",
@@ -89,7 +89,8 @@ function computeDoctor(doc, run) {
   const manual = run.manual?.[doc.raw_name] || {};
   const items = S.cfg.indicators.map(ind => {
     const row = doc.rows[ind.codigo] || null;
-    const manualVal = manual[ind.codigo];
+    // valores manuais guardados com o código antigo (ex.: 435 era FL até à versão 1.1.0)
+    const manualVal = manual[ind.codigo] ?? manual[String(ind.codigo).replace(/ FX$/, " FL")];
     let value = null, source = "none";
     if (manualVal !== undefined && manualVal !== null) { value = manualVal; source = "manual"; }
     else if (row && row.valor !== null) { value = row.valor; source = "portal"; }
@@ -439,7 +440,8 @@ function indicatorTableHTML(d, printable) {
       res = `<span class="chip ${it.status}">${it.value === null ? T("no_value") : fmt(it.value)}</span>`;
     }
     const sc = it.ratio * 2;
-    h += `<tr><td><span class="ind-code">${esc(it.ind.codigo)}</span><span class="ind-name">${esc(it.name)}</span>${it.ind.manual ? `<span class="tag-manual">${T("tag_manual")}</span>` : ""}</td>
+    const unitNote = it.row?.unidade && it.source !== "manual" ? `<span class="unit-note">${esc(T("unit_note", it.row.periodo))}</span>` : "";
+    h += `<tr><td><span class="ind-code">${esc(it.ind.codigo)}</span><span class="ind-name">${esc(it.name)}</span>${it.ind.manual ? `<span class="tag-manual">${T("tag_manual")}</span>` : ""}${unitNote}</td>
       <td class="num">${res}</td><td class="range">${rangeExpected(it.ind)}</td><td class="range">${rangeAccepted(it.ind)}</td>
       <td class="num"><span class="score-bar"><i style="width:${it.ratio * 100}%"></i></span>${fmt(sc, 2)}</td>
       <td class="num">${fmt(+it.ind.peso)}</td><td class="num"><b>${fmt(it.points, 2)}</b></td></tr>`;
@@ -629,46 +631,74 @@ function openFetch() {
   $("#savedPassNote").classList.toggle("hidden", !S.hasSavedPass);
   $("#fRemember").checked = S.hasSavedPass;
   $("#fetchError").classList.add("hidden");
+  $("#fMonth").onchange = () => { const r = $("input[name=fMode][value=single]"); if (r) r.checked = true; };
   dlg.showModal();
   ($("#fUser").value ? $("#fPass") : $("#fUser")).focus();
 }
 async function startFetch(e) {
   e.preventDefault();
   const user = $("#fUser").value.trim(), password = $("#fPass").value, period = $("#fMonth").value;
+  const mode = ($("input[name=fMode]:checked")?.value) || "auto";
   const err = $("#fetchError");
   if (!user || (!password && !S.hasSavedPass)) { err.textContent = T("need_login"); err.classList.remove("hidden"); return; }
   try {
-    await api("/api/fetch", { user, password, period, remember: $("#fRemember").checked, use_saved: !password && S.hasSavedPass });
+    await api("/api/fetch", { user, password, period, mode, remember: $("#fRemember").checked, use_saved: !password && S.hasSavedPass });
   } catch (ex) { err.textContent = ex.message; err.classList.remove("hidden"); return; }
   S.savedUser = user; S.hasSavedPass = $("#fRemember").checked && (S.hasSavedPass || !!password);
   $("#dlgFetch").close();
-  S.period = period;
-  showProgress(period);
+  showProgress(period, mode);
 }
-function showProgress(period) {
+function summaryHTML(list) {
+  return (list || []).map(x => {
+    const txt = x.status === "changed" ? T("st_changed", x.n) : x.status === "gave_up" ? T("st_gave_up", x.n)
+      : x.status === "limit" ? T("st_limit", x.n) : x.status === "error" ? T("st_error", x.kind) : T("st_" + x.status);
+    const lbl = ["gave_up", "limit", "year_start"].includes(x.status) ? "" : esc(periodLabel(x.period));
+    return `<li><b>${lbl}</b><span class="st-${esc(x.status)}">${esc(txt)}</span></li>`;
+  }).join("");
+}
+function showProgress(period, mode) {
   const dlg = $("#dlgProgress");
-  $("#progTitle").textContent = T("prog_title", periodLabel(period));
+  const auto = mode === "auto";
+  $("#progTitle").textContent = auto ? T("prog_auto") : T("prog_title", periodLabel(period));
   $("#progMsg").textContent = T("preparing");
-  $("#progError").classList.add("hidden");
-  $("#progClose").classList.add("hidden");
+  $("#progError").className = "error hidden";
+  $("#progWarn").classList.add("hidden");
+  $("#progSummary").classList.add("hidden"); $("#progSummary").innerHTML = "";
+  $("#progClose").classList.add("hidden"); $("#progStop").classList.remove("hidden"); $("#progStop").disabled = false;
   $(".progress").classList.add("indet");
   $("#progBar").style.width = "0";
   if (!dlg.open) dlg.showModal();
   const poll = async () => {
     let st;
     try { st = await api("/api/progress"); } catch (e) { return setTimeout(poll, 1500); }
-    $("#progMsg").textContent = st.msg || "";
+    const prefix = st.mode === "auto" && st.period_now ? periodLabel(st.period_now) + " · " : "";
+    $("#progMsg").textContent = prefix + (st.msg || "");
     if (st.total) { $(".progress").classList.remove("indet"); $("#progBar").style.width = `${Math.round(st.done / st.total * 100)}%`; }
     if (st.running) return setTimeout(poll, 700);
+    // terminou
+    $("#progStop").classList.add("hidden"); $("#progClose").classList.remove("hidden");
+    $(".progress").classList.remove("indet");
+    await refreshState();
+    if (st.latest) await loadPeriod(st.latest);
+    if (st.summary?.length) { $("#progSummary").innerHTML = summaryHTML(st.summary); $("#progSummary").classList.remove("hidden"); }
     if (st.error) {
-      $("#progTitle").textContent = T("prog_fail");
-      $("#progError").textContent = st.error; $("#progError").classList.remove("hidden");
-      $("#progClose").classList.remove("hidden"); $(".progress").classList.remove("indet");
+      $("#progTitle").textContent = st.summary?.some(x => x.status === "new" || x.status === "changed") ? T("prog_partial") : T("prog_fail");
+      $("#progError").textContent = st.error;
+      $("#progError").className = "error";
+      $("#progMsg").textContent = "";
+      return;
+    }
+    if (st.cancelled) { $("#progTitle").textContent = T("prog_stopped"); $("#progMsg").textContent = ""; return; }
+    $("#progBar").style.width = "100%";
+    if (st.avisos?.length) {
+      $("#progWarn").textContent = st.avisos.join("\n"); $("#progWarn").classList.remove("hidden");
+    }
+    if (st.mode === "auto" || st.avisos?.length) {
+      $("#progTitle").textContent = st.avisos?.length ? T("prog_warn") : T("prog_done");
+      $("#progMsg").textContent = "";
       return;
     }
     dlg.close();
-    await refreshState();
-    await loadPeriod(period);
     toast(T("t_updated", periodLabel(period)));
   };
   poll();
@@ -836,6 +866,57 @@ async function loadPeriod(p) {
   render();
 }
 
+/* ------------------------------------------------------------ atualizações (GitHub) */
+async function checkUpdate(manual) {
+  let r;
+  try { r = await api("/api/update/check" + (manual ? "?force=1" : "")); } catch (e) { if (manual) toast(T("upd_err_check"), 6000); return; }
+  S.update = r;
+  if (r.available) {
+    $("#btnUpdateTxt").textContent = T("upd_btn", r.latest);
+    $("#btnUpdate").classList.remove("hidden");
+    if (manual) openUpdate();
+  } else if (manual) {
+    toast(r.error ? T("upd_err_check") : T("upd_none", window.IDE_VERSION), 6000);
+  }
+}
+function openUpdate() {
+  const r = S.update; if (!r) return;
+  $("#updText").textContent = T("upd_text", window.IDE_VERSION, r.latest);
+  $("#updNotes").textContent = r.notes || "";
+  $("#updNotesWrap").classList.toggle("hidden", !r.notes);
+  $("#updMsg").classList.add("hidden"); $("#updErr").classList.add("hidden");
+  $("#updGo").disabled = false; $("#updLater").disabled = false;
+  $("#dlgUpdate").showModal();
+}
+async function applyUpdate() {
+  $("#updGo").disabled = true; $("#updLater").disabled = true;
+  $("#updErr").classList.add("hidden");
+  $("#updMsg").textContent = T("upd_dl"); $("#updMsg").classList.remove("hidden");
+  let r;
+  try { r = await api("/api/update/apply", {}); }
+  catch (e) { r = { ok: false, error: e.message }; }
+  if (!r.ok) {
+    $("#updMsg").classList.add("hidden");
+    const err = r.uptodate ? T("upd_none", window.IDE_VERSION) : (r.error || "") + (r.page || S.update?.page ? "\n" + T("upd_manual", r.page || S.update.page) : "");
+    $("#updErr").textContent = err; $("#updErr").style.whiteSpace = "pre-line"; $("#updErr").classList.remove("hidden");
+    $("#updLater").disabled = false;
+    return;
+  }
+  $("#updMsg").textContent = T("upd_restart");
+  // a versão nova arranca no mesmo endereço; quando responder, recarrega-se a página
+  const started = Date.now();
+  await new Promise(res => setTimeout(res, 2500));
+  const tryReload = async () => {
+    try {
+      const x = await fetch("/api/state", { headers: { "X-Token": window.IDE_TOKEN }, cache: "no-store" });
+      if (x.ok) { const j = await x.json(); if (j.version && j.version !== window.IDE_VERSION) return location.reload(); }
+    } catch (e) {}
+    if (Date.now() - started < 60000) setTimeout(tryReload, 1000);
+    else { $("#updMsg").classList.add("hidden"); $("#updErr").textContent = T("upd_manual", S.update?.page || ""); $("#updErr").classList.remove("hidden"); $("#updLater").disabled = false; }
+  };
+  tryReload();
+}
+
 async function init() {
   const st = await refreshState();
   window.I18N.set(S.cfg.lang || "pt"); window.I18N.applyStatic();
@@ -851,13 +932,19 @@ async function init() {
   $("#fetchCancel").onclick = () => $("#dlgFetch").close();
   $("#forgetPass").onclick = async e => { e.preventDefault(); await api("/api/forget", {}); S.hasSavedPass = false; $("#savedPassNote").classList.add("hidden"); $("#fRemember").checked = false; toast(T("t_forgot")); };
   $("#progClose").onclick = () => $("#dlgProgress").close();
+  $("#progStop").onclick = () => { $("#progStop").disabled = true; api("/api/cancel", {}).catch(() => {}); };
   $("#btnPdf").onclick = openExportDialog;
   $("#btnSettings").onclick = openSettings;
   $("#authorBtn").onclick = () => $("#dlgAuthor").showModal();
   $("#authorClose").onclick = () => $("#dlgAuthor").close();
   $$("[data-social]").forEach(b => b.onclick = () => api("/api/open_link", { key: b.dataset.social }).catch(() => {}));
   $("#btnTheme").onclick = () => setTheme({ auto: "light", light: "dark", dark: "auto" }[S.cfg.theme || "auto"]);
-  if (st.job?.running) showProgress(st.job.period);
+  if (st.job?.running) showProgress(st.job.period, st.job.mode);
+  $("#btnUpdate").onclick = openUpdate;
+  $("#checkUpd").onclick = () => checkUpdate(true);
+  $("#updLater").onclick = () => $("#dlgUpdate").close();
+  $("#updGo").onclick = applyUpdate;
+  setTimeout(() => checkUpdate(false), 1500);
   // sinal de vida (o programa fecha quando a janela é fechada)
   const ping = () => fetch("/api/ping", { headers: { "X-Token": window.IDE_TOKEN } }).catch(() => {});
   ping(); setInterval(ping, 5000);

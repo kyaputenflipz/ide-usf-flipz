@@ -1,0 +1,65 @@
+# Compila o Stethoscore.exe no GitHub (Windows) e publica as versões.
+#
+# - Em cada pull request: compila e guarda o .exe como "artifact" (para testar antes de aceitar).
+# - Quando um pull request é aceite (merge) no main: se a versão em stethoscore/app.py
+#   (VERSION = "x.y.z") ainda não estiver publicada, cria a versão vx.y.z com o .exe.
+#   As apps instaladas veem-na e oferecem a atualização.
+name: Compilar e publicar
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Ler a versão
+        id: ver
+        shell: bash
+        run: |
+          v=$(python -c "import re;print(re.search(r'^VERSION = \"([^\"]+)\"', open('stethoscore/app.py', encoding='utf-8').read(), re.M).group(1))")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
+          echo "Versão: $v"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Testes rápidos
+        shell: bash
+        run: python -m compileall -q stethoscore && python tests/test_basico.py
+
+      - name: Compilar (PyInstaller)
+        shell: cmd
+        run: |
+          python -m pip install --upgrade --quiet pip pyinstaller
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --log-level WARN ^
+            --name "Stethoscore" --icon "stethoscore\icon.ico" ^
+            --add-data "stethoscore\web;web" --add-data "stethoscore\default_indicators.json;." ^
+            --paths stethoscore stethoscore\app.py
+
+      - name: Guardar o .exe (para testar)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Stethoscore-${{ steps.ver.outputs.version }}
+          path: dist/Stethoscore.exe
+
+      - name: Publicar a versão
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.ver.outputs.exists == 'false'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: Stethoscore ${{ steps.ver.outputs.version }}
+          body_path: NOVIDADES.md
+          files: dist/Stethoscore.exe

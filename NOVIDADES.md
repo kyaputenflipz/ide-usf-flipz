@@ -1,0 +1,7 @@
+- Novo nome: **Stethoscore**, com logótipo e cores novas (índigo e coral).
+- A vacina da gripe (435) passa a vir automaticamente do MIM@UF (vista FX).
+- Os novos diabéticos tipo 2 com metformina (275) passam a vir automaticamente.
+- Os internamentos evitáveis (365) vêm do P02.01.R01: é um valor da unidade, igual para todos os médicos, do último mês com dados (a codificação hospitalar chega com meses de atraso). Continua a poder ser corrigido à mão.
+- O programa avisa quando há uma versão nova e atualiza-se com um clique.
+- **Atualizar automaticamente:** começa no mês atual e recua até encontrar relatórios; guarda os meses novos ou alterados e pára quando um mês já guardado está igual. Há um botão **Parar**.
+- A app distingue um mês que ainda não existe no MIM@UF de um erro do servidor do MIM@UF.

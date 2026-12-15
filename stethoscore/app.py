@@ -1,4 +1,4 @@
-"""IDE USF - Índice de Desempenho por médico a partir do MIM@UF.
+"""Stethoscore - Índice de Desempenho por médico a partir do MIM@UF.
 
 Arranca um pequeno servidor local (só acessível neste computador) e abre a
 interface numa janela do Microsoft Edge em modo aplicação.
@@ -18,14 +18,16 @@ import tempfile
 import threading
 import time
 import traceback
+import urllib.request
 import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import portal
+import updater
 from messages import LANG, M
 
-APP_NAME = "IDE USF"
+APP_NAME = "Stethoscore"
 AUTHOR = "José Filipe Pinheiro - kyaputenflipz"
 SOCIAL = {
     "facebook": "https://www.facebook.com/filipepinheirojfp",
@@ -33,7 +35,9 @@ SOCIAL = {
     "instagram": "https://www.instagram.com/kyaputenflipz/",
     "linkedin": "https://www.linkedin.com/in/josefilipepinheiro/",
 }
-VERSION = "1.0.0"
+VERSION = "1.1.0"
+GITHUB_REPO = "kyaputenflipz/stethoscore"   # de onde vêm as atualizações
+CONFIG_VERSION = 2
 
 
 # ---------------------------------------------------------------- caminhos
@@ -50,11 +54,11 @@ def exe_dir():
 
 
 def pick_data_dir():
-    override = os.environ.get("IDE_FLIPZ_DATA")
+    override = os.environ.get("STETHOSCORE_DATA")
     candidates = [override] if override else []
-    candidates.append(os.path.join(exe_dir(), "IDE USF - dados"))
+    candidates.append(os.path.join(exe_dir(), "Stethoscore - dados"))
     local = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-    candidates.append(os.path.join(local, "IDE USF"))
+    candidates.append(os.path.join(local, "Stethoscore"))
     for c in candidates:
         try:
             os.makedirs(c, exist_ok=True)
@@ -65,7 +69,7 @@ def pick_data_dir():
             return c
         except OSError:
             continue
-    return tempfile.mkdtemp(prefix="ide_usf_")
+    return tempfile.mkdtemp(prefix="stethoscore_")
 
 
 WEB = os.path.join(resource_dir(), "web")
@@ -74,6 +78,9 @@ HIST = os.path.join(DATA, "historico")
 os.makedirs(HIST, exist_ok=True)
 CONFIG_FILE = os.path.join(DATA, "config.json")
 LOG_FILE = os.path.join(DATA, "registo.log")
+R01_CACHE_FILE = os.path.join(DATA, "r01_cache.json")
+DIAG_DIR = os.path.join(DATA, "diagnostico")
+UPDATE_CACHE = os.path.join(DATA, "atualizacao.json")
 
 
 def log(msg):
@@ -97,7 +104,7 @@ def _dpapi(data: bytes, protect: bool) -> bytes:
     blob_out = BLOB()
     fn = ctypes.windll.crypt32.CryptProtectData if protect else ctypes.windll.crypt32.CryptUnprotectData
     if protect:
-        ok = fn(ctypes.byref(blob_in), "IDE USF", None, None, None, 0, ctypes.byref(blob_out))
+        ok = fn(ctypes.byref(blob_in), "Stethoscore", None, None, None, 0, ctypes.byref(blob_out))
     else:
         ok = fn(ctypes.byref(blob_in), None, None, None, None, 0, ctypes.byref(blob_out))
     if not ok:
@@ -143,12 +150,29 @@ def default_config():
         "name_overrides": {},
         "theme": "auto",
         "lang": "pt",
-        "pdf_dir": os.path.join(os.path.expanduser("~"), "Documents", "IDE USF"),
+        "pdf_dir": os.path.join(os.path.expanduser("~"), "Documents", "Stethoscore"),
         "admin_salt": salt,
         "admin_hash": hash_pw("admin", salt),
         "saved_user": "",
         "saved_pass": "",
+        "config_version": CONFIG_VERSION,
     }
+
+
+def migrate_config(cfg) -> bool:
+    """Atualiza definições guardadas por versões anteriores. Devolve True se mudou algo."""
+    if int(cfg.get("config_version") or 1) >= CONFIG_VERSION:
+        return False
+    for ind in cfg.get("indicators") or []:
+        code = (ind.get("codigo") or "").strip()
+        if code.startswith("2020.435.01"):      # vacina da gripe: só existe em FX
+            ind["codigo"] = "2020.435.01 FX"
+            ind["manual"] = False
+        elif code.startswith("2013.275.01"):    # novos DM2 c/ metformina: vem em FL
+            ind["manual"] = False
+        # 2017.365.01 continua "manual": vem do R01 quando existe, mas pode ser corrigido à mão
+    cfg["config_version"] = CONFIG_VERSION
+    return True
 
 
 _cfg_lock = threading.Lock()
@@ -160,19 +184,28 @@ def load_config():
         if os.path.exists(CONFIG_FILE):
             try:
                 with open(CONFIG_FILE, encoding="utf-8") as f:
-                    cfg.update(json.load(f))
+                    stored = json.load(f)
+                stored.setdefault("config_version", 1)
+                cfg.update(stored)
+                if migrate_config(cfg):
+                    _write_config(cfg)
+                    log("Definições atualizadas para a versão %d" % CONFIG_VERSION)
             except Exception:
                 log("config.json inválido; a usar valores de origem\n" + traceback.format_exc())
         LANG["value"] = cfg.get("lang") if cfg.get("lang") in ("pt", "en") else "pt"
         return cfg
 
 
+def _write_config(cfg):
+    tmp = CONFIG_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, CONFIG_FILE)
+
+
 def save_config(cfg):
     with _cfg_lock:
-        tmp = CONFIG_FILE + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(cfg, f, ensure_ascii=False, indent=1)
-        os.replace(tmp, CONFIG_FILE)
+        _write_config(cfg)
 
 
 def public_config(cfg):
@@ -242,7 +275,7 @@ def open_window(url):
     exe = find_browser()
     if exe:
         try:
-            profile = os.path.join(os.environ.get("LOCALAPPDATA") or DATA, "IDE USF", "janela")
+            profile = os.path.join(os.environ.get("LOCALAPPDATA") or DATA, "Stethoscore", "janela")
             subprocess.Popen([exe, f"--app={url}", "--new-window",
                               f"--user-data-dir={profile}",
                               "--no-first-run", "--no-default-browser-check",
@@ -278,7 +311,7 @@ def html_to_pdf(html: str, out_path: str):
     browsers = find_browsers()
     if not browsers:
         raise PdfEngineError(M("no_edge"))
-    tmpdir = tempfile.mkdtemp(prefix="ide_pdf_")
+    tmpdir = tempfile.mkdtemp(prefix="stethoscore_pdf_")
     src = os.path.join(tmpdir, "relatorio.html")
     with open(src, "w", encoding="utf-8") as f:
         f.write(html)
@@ -378,51 +411,121 @@ def start_dir(cfg):
     return cfg.get("pdf_dir") or os.path.expanduser("~")
 
 
+# ---------------------------------------------------------------- cache do R01 e diagnóstico
+def load_r01_cache():
+    try:
+        with open(R01_CACHE_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_r01_cache(cache):
+    try:
+        tmp = R01_CACHE_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(cache, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, R01_CACHE_FILE)
+    except OSError:
+        log("Não foi possível guardar r01_cache.json\n" + traceback.format_exc())
+
+
+def dump_page(name, page, reason=""):
+    """Guarda uma página do portal para diagnóstico (só quando algo extra falha)."""
+    try:
+        os.makedirs(DIAG_DIR, exist_ok=True)
+        safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in name)
+        path = os.path.join(DIAG_DIR, time.strftime("%Y%m%d-%H%M%S_") + safe + ".html")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("<!-- " + (reason or "").replace("--", "-") + " -->\n" + (page or ""))
+        log(f"Diagnóstico guardado: {path} ({reason})")
+    except OSError:
+        pass
+
+
 # ---------------------------------------------------------------- estado das tarefas
 class Job:
     def __init__(self):
         self.lock = threading.Lock()
         self.state = {"running": False}
+        self.cancel = False
 
-    def start(self, user, password, period, base):
+    def start(self, user, password, period, base, mode="single"):
         with self.lock:
             if self.state.get("running"):
                 return False
-            self.state = {"running": True, "msg": M("p_prepare"), "done": 0, "total": 0,
-                          "period": period, "error": None, "finished": False}
-        threading.Thread(target=self._run, args=(user, password, period, base), daemon=True).start()
+            self.cancel = False
+            self.state = {"running": True, "msg": M("p_prepare"), "done": 0, "total": 0, "mode": mode,
+                          "period": period, "period_now": period, "error": None, "error_kind": None,
+                          "finished": False, "summary": [], "avisos": []}
+        threading.Thread(target=self._run, args=(user, password, period, base, mode), daemon=True).start()
         return True
+
+    def stop(self):
+        with self.lock:
+            if self.state.get("running"):
+                self.cancel = True
+                self.state["msg"] = M("cancelled")
 
     def _progress(self, e):
         with self.lock:
+            if self.cancel:
+                raise portal.Cancelled()
             self.state.update({k: v for k, v in e.items() if k in ("msg", "done", "total")})
+            if e.get("period"):
+                self.state["period_now"] = e["period"]
 
-    def _run(self, user, password, period, base):
+    @staticmethod
+    def _save(res):
+        old = load_run(res["period"]) or {}
+        res["manual"] = old.get("manual", {})
+        save_run(res)
+        for a in res.get("avisos") or []:
+            log(f"Aviso ({res['period']}): {a}")
+
+    def _run(self, user, password, period, base, mode):
+        cache = load_r01_cache()
         try:
-            res = portal.fetch_month(user, password, period, base=base, progress=self._progress)
-            old = load_run(period) or {}
-            res["manual"] = old.get("manual", {})
-            save_run(res)
+            if mode == "auto":
+                summary, err = portal.fetch_auto(user, password, period, load_run, self._save, base=base,
+                                                 progress=self._progress, r01_cache=cache, dump=dump_page)
+                found = [x["period"] for x in summary if x["status"] in ("new", "changed", "same")]
+                avisos = sorted({a for x in summary for a in x.get("avisos", [])})
+                with self.lock:
+                    self.state.update({"running": False, "finished": err is None, "summary": summary,
+                                       "avisos": avisos, "latest": found[0] if found else None,
+                                       "error": str(err) if err else None,
+                                       "error_kind": getattr(err, "kind", None)})
+            else:
+                res = portal.fetch_month(user, password, period, base=base, progress=self._progress,
+                                         r01_cache=cache, dump=dump_page)
+                self._save(res)
+                with self.lock:
+                    self.state.update({"running": False, "finished": True, "msg": M("p_done"),
+                                       "avisos": res.get("avisos") or [], "latest": period})
+        except portal.Cancelled:
             with self.lock:
-                self.state.update({"running": False, "finished": True, "msg": "Concluído."})
+                self.state.update({"running": False, "cancelled": True, "msg": M("cancelled")})
         except portal.PortalError as e:
             with self.lock:
-                self.state.update({"running": False, "error": str(e)})
+                self.state.update({"running": False, "error": str(e), "error_kind": e.kind})
         except Exception as e:  # erro inesperado
             log("Erro na obtenção\n" + traceback.format_exc())
             with self.lock:
                 self.state.update({"running": False, "error": M("unexpected", err=e, log=LOG_FILE)})
+        finally:
+            save_r01_cache(cache)
 
     def snapshot(self):
         with self.lock:
-            return dict(self.state)
+            return json.loads(json.dumps(self.state))
 
 
 JOB = Job()
-TOKEN = secrets.token_urlsafe(16)
+TOKEN = os.environ.get("STETHOSCORE_TOKEN") or secrets.token_urlsafe(16)
 ADMIN_SESSIONS = set()
 LAST_PING = {"t": 0.0, "bye": 0.0, "start": time.time()}
-PORTAL_BASE = os.environ.get("IDE_FLIPZ_PORTAL", portal.BASE)
+PORTAL_BASE = os.environ.get("STETHOSCORE_PORTAL", portal.BASE)
 
 STATIC_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
                 ".js": "application/javascript; charset=utf-8", ".svg": "image/svg+xml",
@@ -509,6 +612,16 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/run/"):
             run = load_run(path.rsplit("/", 1)[1])
             return self._send(200, run or {})
+        if path == "/api/update/check":
+            force = "force=1" in (urllib.parse.urlparse(self.path).query or "")
+            try:
+                info = updater.check(GITHUB_REPO, VERSION, cache_file=UPDATE_CACHE, force=force)
+            except Exception as e:  # sem internet, GitHub bloqueado, etc.: não é grave
+                log(f"Verificação de atualizações falhou: {e}")
+                info = {"available": False, "error": str(e)}
+            info["current"] = VERSION
+            info["can_apply"] = updater.is_frozen()
+            return self._send(200, info)
         return self._send(404, {"error": "desconhecido"})
 
     # --- POST
@@ -525,6 +638,9 @@ class Handler(BaseHTTPRequestHandler):
             log("POST " + path + "\n" + traceback.format_exc())
             return self._send(500, {"error": str(e)})
 
+    def _apply_update(self):
+        return _apply_update_impl(self)
+
     def _api_post(self, path, d):
         if path == "/api/fetch":
             cfg = load_config()
@@ -534,7 +650,10 @@ class Handler(BaseHTTPRequestHandler):
                 pw = unprotect(cfg["saved_pass"])
             if not user or not pw:
                 return self._send(400, {"error": M("need_login")})
-            period = d.get("period") or ""
+            mode = "auto" if d.get("mode") == "auto" else "single"
+            period = d.get("period") or time.strftime("%Y-%m")
+            if mode == "auto":
+                period = time.strftime("%Y-%m")   # começa sempre no mês atual
             hist_path(period)  # valida
             if d.get("remember"):
                 cfg["saved_user"] = user
@@ -543,9 +662,14 @@ class Handler(BaseHTTPRequestHandler):
                 cfg["saved_user"] = user if d.get("remember_user", True) else ""
                 cfg["saved_pass"] = ""
             save_config(cfg)
-            if not JOB.start(user, pw, period, PORTAL_BASE):
+            if not JOB.start(user, pw, period, PORTAL_BASE, mode):
                 return self._send(409, {"error": M("busy")})
             return self._send(200, {"ok": True})
+        if path == "/api/cancel":
+            JOB.stop()
+            return self._send(200, {"ok": True})
+        if path == "/api/update/apply":
+            return self._apply_update()
         if path == "/api/forget":
             cfg = load_config()
             cfg["saved_pass"] = ""
@@ -661,6 +785,52 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(404, {"error": "desconhecido"})
 
 
+def _apply_update_impl(handler):
+    if not updater.is_frozen():
+        return handler._send(400, {"error": M("upd_dev")})
+    if JOB.snapshot().get("running"):
+        return handler._send(409, {"error": M("busy")})
+    try:
+        info = updater.check(GITHUB_REPO, VERSION, cache_file=UPDATE_CACHE, force=True)
+        if not info.get("available"):
+            return handler._send(200, {"ok": False, "uptodate": True})
+        new_file = updater.current_exe() + ".new"
+        log(f"A descarregar a versão {info['latest']} de {info['asset']}")
+        updater.download(info["asset"], new_file)
+        exe = updater.swap(new_file)
+    except PermissionError:
+        log("Atualização: sem permissão para substituir\n" + traceback.format_exc())
+        return handler._send(200, {"ok": False, "error": M("upd_locked"), "page": info.get("page")})
+    except Exception as e:
+        log("Atualização falhou\n" + traceback.format_exc())
+        return handler._send(200, {"ok": False, "error": M("upd_fail", err=e)})
+    log(f"Atualizado para {info['latest']}; a reiniciar")
+    handler._send(200, {"ok": True, "latest": info["latest"]})
+    threading.Thread(target=_restart, args=(exe,), daemon=True).start()
+
+
+def _restart(exe):
+    """Arranca a versão nova no mesmo endereço (a janela aberta só precisa de recarregar)."""
+    time.sleep(0.5)
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith("_PYI_") and k not in ("_MEIPASS2",)}
+    env.update({"PYINSTALLER_RESET_ENVIRONMENT": "1", "STETHOSCORE_PORT": str(SERVER["port"]),
+                "STETHOSCORE_TOKEN": TOKEN, "STETHOSCORE_REUSE": "1"})
+    flags = (0x00000008 | 0x00000200) if os.name == "nt" else 0   # DETACHED_PROCESS | NEW_PROCESS_GROUP
+    try:
+        subprocess.Popen([exe], env=env, cwd=os.path.dirname(exe), close_fds=True, creationflags=flags)
+    except OSError:
+        log("Não foi possível arrancar a versão nova\n" + traceback.format_exc())
+    srv = SERVER.get("server")
+    if srv:
+        srv.shutdown()
+        srv.server_close()
+    os._exit(0)
+
+
+SERVER = {}
+
+
 def watchdog(server):
     """Fecha o programa quando a janela é fechada (deixa de receber 'ping')."""
     while True:
@@ -678,15 +848,35 @@ def watchdog(server):
             return
 
 
+def bind_server():
+    port = int(os.environ.get("STETHOSCORE_PORT", "0"))
+    # Depois de uma atualização, a versão anterior pode ainda estar a libertar a porta.
+    end = time.time() + (20 if os.environ.get("STETHOSCORE_REUSE") else 0)
+    while True:
+        try:
+            return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        except OSError:
+            if time.time() > end:
+                if os.environ.get("STETHOSCORE_REUSE"):
+                    port = 0          # não deu: abre numa porta nova, com janela nova
+                    os.environ.pop("STETHOSCORE_REUSE", None)
+                    continue
+                raise
+            time.sleep(0.3)
+
+
 def main():
-    server = ThreadingHTTPServer(("127.0.0.1", int(os.environ.get("IDE_FLIPZ_PORT", "0"))), Handler)
+    server = bind_server()
     port = server.server_address[1]
+    SERVER.update(server=server, port=port)
     url = f"http://127.0.0.1:{port}/?t={TOKEN}"
     log(f"Início v{VERSION} em {url.split('?')[0]} ; dados em {DATA}")
-    if os.environ.get("IDE_FLIPZ_NO_WINDOW"):
+    threading.Thread(target=lambda: (time.sleep(5), updater.cleanup_old()), daemon=True).start()
+    if os.environ.get("STETHOSCORE_NO_WINDOW"):
         print(url, flush=True)
     else:
-        open_window(url)
+        if not os.environ.get("STETHOSCORE_REUSE"):
+            open_window(url)
         threading.Thread(target=watchdog, args=(server,), daemon=True).start()
     server.serve_forever()
 
