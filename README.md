@@ -33,4 +33,12 @@ Para compilar à mão num PC com Python: `build.bat`.
 - `ide_app/web/` – interface
 - `ide_app/default_indicators.json` – indicadores, limites e pesos de origem
 
+## Licença
+
+Código aberto sob a licença [MIT](LICENSE): pode ser usado, alterado e partilhado livremente,
+desde que se mantenha o aviso de autoria. Sem garantias.
+
+Projeto independente, sem ligação à SPMS, ao SNS ou à ACSS. MIM@UF e MicroStrategy pertencem aos
+respetivos titulares.
+
 Criado por José Filipe Pinheiro – kyaputenflipz.
