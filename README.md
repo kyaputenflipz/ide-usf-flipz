@@ -1,6 +1,6 @@
-# IDE USF
+# Stethoscore
 
-Programa para Windows que calcula o **IDE (Índice de Desempenho da Equipa)** de cada médico de família
+**Stethoscore** (estetoscópio + score) é um programa para Windows que calcula o **IDE (Índice de Desempenho da Equipa)** de cada médico de família
 a partir do MIM@UF (relatórios P02.01.R03 e P02.01.R01), sem browser automatizado e sem precisar de
 direitos de administrador.
 
@@ -14,7 +14,7 @@ Não guarda nem trata dados de utentes. As credenciais do MIM@UF nunca fazem par
 
 ## Descarregar
 
-A última versão do `IDE USF.exe` está em **[Releases](../../releases/latest)**.
+A última versão do `Stethoscore.exe` está em **[Releases](../../releases/latest)**.
 
 ## Como sai uma versão nova
 

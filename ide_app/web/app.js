@@ -1,5 +1,5 @@
 "use strict";
-/* IDE USF — interface · criado por José Filipe Pinheiro (kyaputenflipz) */
+/* Stethoscore — interface · criado por José Filipe Pinheiro (kyaputenflipz) */
 
 const S = {
   cfg: null, runs: [], period: null, run: null, view: "overview",

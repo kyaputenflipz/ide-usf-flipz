@@ -4,7 +4,7 @@ Como funciona:
 1. check() pergunta ao GitHub qual é a última versão publicada
    (https://api.github.com/repos/<repo>/releases/latest) e compara com a atual.
 2. apply() descarrega o .exe novo para junto do atual, muda o nome do atual
-   para "IDE USF.exe.old" (o Windows deixa mudar o nome a um programa aberto),
+   para "Stethoscore.exe.old" (o Windows deixa mudar o nome a um programa aberto),
    põe o novo no lugar e arranca-o. O ficheiro .old é apagado no próximo arranque.
 
 Não precisa de direitos de administrador: só escreve na pasta onde está o .exe.
@@ -19,7 +19,7 @@ import sys
 import time
 import urllib.request
 
-UA = "IDE-USF-updater"
+UA = "Stethoscore-updater"
 API = os.environ.get("IDE_FLIPZ_GITHUB_API", "https://api.github.com")   # alterável só para testes
 CHECK_EVERY = 6 * 3600          # no máximo uma pergunta ao GitHub a cada 6 horas
 MIN_EXE_SIZE = 1_000_000

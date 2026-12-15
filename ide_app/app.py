@@ -1,4 +1,4 @@
-"""IDE USF - Índice de Desempenho por médico a partir do MIM@UF.
+"""Stethoscore - Índice de Desempenho por médico a partir do MIM@UF.
 
 Arranca um pequeno servidor local (só acessível neste computador) e abre a
 interface numa janela do Microsoft Edge em modo aplicação.
@@ -27,7 +27,7 @@ import portal
 import updater
 from messages import LANG, M
 
-APP_NAME = "IDE USF"
+APP_NAME = "Stethoscore"
 AUTHOR = "José Filipe Pinheiro - kyaputenflipz"
 SOCIAL = {
     "facebook": "https://www.facebook.com/filipepinheirojfp",
@@ -56,9 +56,9 @@ def exe_dir():
 def pick_data_dir():
     override = os.environ.get("IDE_FLIPZ_DATA")
     candidates = [override] if override else []
-    candidates.append(os.path.join(exe_dir(), "IDE USF - dados"))
+    candidates.append(os.path.join(exe_dir(), "Stethoscore - dados"))
     local = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-    candidates.append(os.path.join(local, "IDE USF"))
+    candidates.append(os.path.join(local, "Stethoscore"))
     for c in candidates:
         try:
             os.makedirs(c, exist_ok=True)
@@ -104,7 +104,7 @@ def _dpapi(data: bytes, protect: bool) -> bytes:
     blob_out = BLOB()
     fn = ctypes.windll.crypt32.CryptProtectData if protect else ctypes.windll.crypt32.CryptUnprotectData
     if protect:
-        ok = fn(ctypes.byref(blob_in), "IDE USF", None, None, None, 0, ctypes.byref(blob_out))
+        ok = fn(ctypes.byref(blob_in), "Stethoscore", None, None, None, 0, ctypes.byref(blob_out))
     else:
         ok = fn(ctypes.byref(blob_in), None, None, None, None, 0, ctypes.byref(blob_out))
     if not ok:
@@ -150,7 +150,7 @@ def default_config():
         "name_overrides": {},
         "theme": "auto",
         "lang": "pt",
-        "pdf_dir": os.path.join(os.path.expanduser("~"), "Documents", "IDE USF"),
+        "pdf_dir": os.path.join(os.path.expanduser("~"), "Documents", "Stethoscore"),
         "admin_salt": salt,
         "admin_hash": hash_pw("admin", salt),
         "saved_user": "",
@@ -275,7 +275,7 @@ def open_window(url):
     exe = find_browser()
     if exe:
         try:
-            profile = os.path.join(os.environ.get("LOCALAPPDATA") or DATA, "IDE USF", "janela")
+            profile = os.path.join(os.environ.get("LOCALAPPDATA") or DATA, "Stethoscore", "janela")
             subprocess.Popen([exe, f"--app={url}", "--new-window",
                               f"--user-data-dir={profile}",
                               "--no-first-run", "--no-default-browser-check",

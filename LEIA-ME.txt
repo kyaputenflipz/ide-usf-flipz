@@ -1,8 +1,8 @@
-﻿IDE USF 1.1.0 - Índice de Desempenho por médico (MIM@UF)
-=========================================================
+﻿Stethoscore 1.1.0 - Índice de Desempenho por médico (MIM@UF)
+=============================================================
 
 OBTER O PROGRAMA
-- O IDE USF.exe é criado automaticamente pelo GitHub:
+- O Stethoscore.exe é criado automaticamente pelo GitHub:
   https://github.com/kyaputenflipz/ide-usf-flipz/releases/latest
 - (Alternativa: num PC com Python, duplo clique em build.bat -> pasta dist.)
 
@@ -14,7 +14,7 @@ ATUALIZAÇÕES
   pode falhar: feche-o nos outros computadores e tente outra vez.
 
 USAR NO COMPUTADOR DO TRABALHO
-1. Copie  IDE USF.exe  para a pasta que quiser (ex.: Downloads\ide_flipz).
+1. Copie  Stethoscore.exe  para a pasta que quiser (ex.: Downloads\ide_flipz).
 2. Duplo clique. Abre uma janela do Edge com o programa.
    (Se aparecer "O Windows protegeu o PC": Mais informações -> Executar mesmo assim.)
 3. Escolha o mês, clique em "Obter dados", introduza o utilizador e a password do MIM@UF.
@@ -23,7 +23,7 @@ USAR NO COMPUTADOR DO TRABALHO
    com dados (chegam com meses de atraso); podem ser corrigidos à mão.
 
 ONDE FICAM OS DADOS
-- Ao lado do .exe é criada a pasta "IDE USF - dados" (definições e meses já obtidos).
+- Ao lado do .exe é criada a pasta "Stethoscore - dados" (definições e meses já obtidos).
   Se algo falhar a obter dados, a subpasta "diagnostico" guarda páginas do portal para análise.
 - Ao exportar PDF escolhe o que incluir (visão geral e/ou médicos, um ficheiro ou um por médico)
   e o Windows pergunta onde guardar.
