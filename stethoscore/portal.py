@@ -50,7 +50,27 @@ SKIP_DOCTOR_WORDS = ("SEM MEDICO", "SEM MÉDICO", "DESCONHECIDO")
 
 
 class PortalError(Exception):
-    """Erro com mensagem para mostrar ao utilizador."""
+    """Erro com mensagem para mostrar ao utilizador.
+
+    kind: 'no_month' (o mês não existe no MIM@UF), 'empty' (relatório sem dados),
+          'server' (erro do servidor do MIM@UF), 'network', 'login' ou 'other'."""
+
+    def __init__(self, msg, kind="other"):
+        super().__init__(msg)
+        self.kind = kind
+
+
+class Cancelled(Exception):
+    """O utilizador carregou em Parar."""
+
+
+# Textos que o MicroStrategy mostra quando o servidor falha ao gerar o relatório
+SERVER_ERROR_MARKERS = ("Erro nos resultados do relat", "não podem ser recuperados",
+                        "Intelligence Server", "mstrAlert", "Ocorreu um erro")
+
+
+def server_failed(page: str) -> bool:
+    return not has_data(page) and any(mk in page for mk in SERVER_ERROR_MARKERS)
 
 
 def pt_number(s: str):
@@ -136,9 +156,9 @@ class MimufClient:
                 data = r.read()
                 charset = r.headers.get_content_charset() or "utf-8"
         except urllib.error.HTTPError as e:
-            raise PortalError(M("http_error", code=e.code)) from e
+            raise PortalError(M("http_error", code=e.code), "server" if e.code >= 500 else "other") from e
         except (urllib.error.URLError, TimeoutError, OSError) as e:
-            raise PortalError(M("no_network")) from e
+            raise PortalError(M("no_network"), "network") from e
         page = data.decode(charset, errors="replace")
         self.last_page = page
         for ss in re.findall(r"microstrategy\.sessionState = '([^']*)'", page)[-1:]:
@@ -168,7 +188,7 @@ class MimufClient:
         ])
         m = re.search(r"Server=([A-Za-z0-9\-]+)", page)
         if not m:
-            raise PortalError(M("login_refused"))
+            raise PortalError(M("login_refused"), "login")
         server = m.group(1)
         q = urllib.parse.urlencode({"evt": "3010", "src": "Main.aspx.3010", "Port": "0",
                                     "Project": PROJECT, "Server": server, "loginReq": "true"})
@@ -188,7 +208,7 @@ class MimufClient:
             if not m:
                 return page
             page = self.get(m.group(1))
-        raise PortalError(M("too_slow"))
+        raise PortalError(M("too_slow"), "server")
 
     def open_report(self, period: str, report_id=REPORT_ID, alias=R03_ALIAS, quiet=False):
         """period = 'AAAA-MM'. Devolve a página do relatório já com dados."""
@@ -208,7 +228,7 @@ class MimufClient:
                 return page
             if PROMPT_MES in page:
                 if answered_mes:
-                    raise PortalError(M("no_month", period=period))
+                    raise PortalError(M("no_month", period=period), "no_month")
                 answered_mes = True
                 page = self._answer(page, ev)
             elif PROMPT_GRUPO in page:
@@ -216,8 +236,10 @@ class MimufClient:
             else:
                 break
         page = self._wait(page)
+        if server_failed(page):
+            raise PortalError(M("server_error", period=period), "server")
         if not has_data(page):
-            raise PortalError(M("empty_report", period=period))
+            raise PortalError(M("empty_report", period=period), "empty")
         return page
 
     def switch(self, page, doctor_val, tipo_val):
@@ -313,12 +335,12 @@ def fetch_unit_365(client, period, cache, dump=None):
             rows, page = client.read_until(page, (UNIT_CODE,))
         except PortalError as e:
             msg = str(e)
-            if dump and msg != M("no_month", period=m):
+            if dump and e.kind != "no_month":
                 dump("r01_" + m, client.last_page, msg)
-            if msg == M("no_month", period=m):
+            if e.kind == "no_month":
                 cache[m] = {"sem_dados": today}
                 continue
-            if msg == M("empty_report", period=m):
+            if e.kind == "empty":
                 empties.append(m)
                 if len(empties) >= 3:   # três meses seguidos sem nada: o problema não é o mês
                     for x in empties:
@@ -337,71 +359,149 @@ def fetch_unit_365(client, period, cache, dump=None):
     return None, None
 
 
+def fetch_period(client, period, progress=None, r01_cache=None, dump=None):
+    """Lê um mês com uma sessão já iniciada. Devolve o dicionário do mês."""
+    progress = progress or (lambda e: None)
+    dump = dump or (lambda *a: None)
+    r01_cache = {} if r01_cache is None else r01_cache
+    avisos = []
+    page = client.open_report(period)
+    docs = [(v, n) for v, n in doctors_in(page) if is_real_doctor(n)]
+    if not docs:
+        raise PortalError(M("no_doctors"))
+    m = re.search(r'value="(2[^"]*;FLUTUANTE)"', page)
+    if not m:
+        raise PortalError(M("no_flutuante"))
+    tipo = htmlmod.unescape(m.group(1))
+    mfx = re.search(r'value="(2[^"]*;FIXO)"', page)
+    tipo_fx = htmlmod.unescape(mfx.group(1)) if mfx else None
+    fx_ok = tipo_fx is not None
+    if not fx_ok:
+        avisos.append(M("w_fx"))
+    result = []
+    progress({"msg": M("p_found", n=len(docs)), "done": 0, "total": len(docs)})
+    for i, (val, name) in enumerate(docs, 1):
+        progress({"msg": M("p_reading", name=name), "done": i - 1, "total": len(docs)})
+        page = client.switch(page, val, tipo)
+        if not has_data(page):
+            if server_failed(page):
+                raise PortalError(M("server_error", period=period), "server")
+            raise PortalError(M("no_data_for", name=name))
+        rows, total, page = client.read_all_pages(page)
+        if total and len(rows) < total:
+            raise PortalError(M("incomplete", name=name, got=len(rows), total=total))
+        # Indicadores que só existem em FX (não interrompe se falhar)
+        if fx_ok:
+            try:
+                page = client.switch(page, val, tipo_fx)
+                fx_rows, page = client.read_until(page, FX_CODES)
+                rows.update(fx_rows)
+            except PortalError as e:
+                dump("fx_" + str(i), client.last_page, str(e))
+                avisos.append(M("w_fx"))
+                fx_ok = False
+        result.append({"raw_name": name, "rows": rows})
+    progress({"msg": M("p_unit"), "done": len(docs), "total": len(docs)})
+    unit = {}
+    try:
+        m365, row = fetch_unit_365(client, period, r01_cache, dump)
+        if row:
+            unit[UNIT_CODE] = dict(row, periodo=m365)
+            for d in result:
+                d["rows"][UNIT_CODE] = dict(unit[UNIT_CODE], unidade=True)
+        else:
+            avisos.append(M("w_365_none"))
+    except PortalError as e:
+        dump("r01_erro", client.last_page, str(e))
+        avisos.append(M("w_365_fail"))
+    progress({"msg": M("p_done"), "done": len(docs), "total": len(docs)})
+    return {"period": period, "fetched_at": time.strftime("%Y-%m-%d %H:%M"), "doctors": result,
+            "unit": unit, "avisos": sorted(set(avisos), key=avisos.index)}
+
+
 def fetch_month(user, password, period, base=BASE, progress=None, r01_cache=None, dump=None):
-    """Descarrega todos os médicos de um mês.
+    """Descarrega todos os médicos de um mês (abre e fecha a sessão).
 
     progress(dict) recebe eventos: {'msg':..., 'done':n, 'total':n}
     r01_cache: dict (persistido pelo chamador) com o 365 da unidade por mês.
     dump(nome, html, motivo): guarda páginas para diagnóstico quando algo extra falha.
-    Devolve {'period', 'fetched_at', 'doctors': [{'raw_name','rows':{code:{...}}}],
-             'unit': {code: {..., 'periodo': 'AAAA-MM'}}, 'avisos': [...]}
     """
     progress = progress or (lambda e: None)
-    dump = dump or (lambda *a: None)
-    r01_cache = {} if r01_cache is None else r01_cache
     client = MimufClient(base=base, log=lambda m: progress({"msg": m}))
-    avisos = []
     try:
         client.login(user, password)
-        page = client.open_report(period)
-        docs = [(v, n) for v, n in doctors_in(page) if is_real_doctor(n)]
-        if not docs:
-            raise PortalError(M("no_doctors"))
-        m = re.search(r'value="(2[^"]*;FLUTUANTE)"', page)
-        if not m:
-            raise PortalError(M("no_flutuante"))
-        tipo = htmlmod.unescape(m.group(1))
-        mfx = re.search(r'value="(2[^"]*;FIXO)"', page)
-        tipo_fx = htmlmod.unescape(mfx.group(1)) if mfx else None
-        fx_ok = tipo_fx is not None
-        if not fx_ok:
-            avisos.append(M("w_fx"))
-        result = []
-        progress({"msg": M("p_found", n=len(docs)), "done": 0, "total": len(docs)})
-        for i, (val, name) in enumerate(docs, 1):
-            progress({"msg": M("p_reading", name=name), "done": i - 1, "total": len(docs)})
-            page = client.switch(page, val, tipo)
-            if not has_data(page):
-                raise PortalError(M("no_data_for", name=name))
-            rows, total, page = client.read_all_pages(page)
-            if total and len(rows) < total:
-                raise PortalError(M("incomplete", name=name, got=len(rows), total=total))
-            # Indicadores que só existem em FX (não interrompe se falhar)
-            if fx_ok:
-                try:
-                    page = client.switch(page, val, tipo_fx)
-                    fx_rows, page = client.read_until(page, FX_CODES)
-                    rows.update(fx_rows)
-                except PortalError as e:
-                    dump("fx_" + str(i), client.last_page, str(e))
-                    avisos.append(M("w_fx"))
-                    fx_ok = False
-            result.append({"raw_name": name, "rows": rows})
-        progress({"msg": M("p_unit"), "done": len(docs), "total": len(docs)})
-        unit = {}
-        try:
-            m365, row = fetch_unit_365(client, period, r01_cache, dump)
-            if row:
-                unit[UNIT_CODE] = dict(row, periodo=m365)
-                for d in result:
-                    d["rows"][UNIT_CODE] = dict(unit[UNIT_CODE], unidade=True)
-            else:
-                avisos.append(M("w_365_none"))
-        except PortalError as e:
-            dump("r01_erro", client.last_page, str(e))
-            avisos.append(M("w_365_fail"))
-        progress({"msg": M("p_done"), "done": len(docs), "total": len(docs)})
-        return {"period": period, "fetched_at": time.strftime("%Y-%m-%d %H:%M"), "doctors": result,
-                "unit": unit, "avisos": sorted(set(avisos), key=avisos.index)}
+        return fetch_period(client, period, progress, r01_cache, dump)
+    finally:
+        client.logout()
+
+
+def compare_runs(old, new):
+    """Quantos valores mudaram entre duas obtenções do mesmo mês (0 = iguais)."""
+    def flat(run):
+        out = {}
+        for d in (run or {}).get("doctors") or []:
+            for code, r in (d.get("rows") or {}).items():
+                out[(d.get("raw_name"), code)] = (r.get("num"), r.get("den"), r.get("valor"))
+        return out
+    a, b = flat(old), flat(new)
+    return sum(1 for k in set(a) | set(b) if a.get(k) != b.get(k))
+
+
+AUTO_MAX_MONTHS = 12        # no máximo recua um ano
+AUTO_MAX_MISSING = 3        # meses seguidos sem relatório antes de desistir
+
+
+def fetch_auto(user, password, start, load_stored, save, base=BASE, progress=None,
+               r01_cache=None, dump=None):
+    """Atualização automática: do mês `start` para trás.
+
+    - mês que ainda não existe no MIM@UF: passa ao anterior (até AUTO_MAX_MISSING seguidos);
+    - mês novo ou com valores diferentes do que está guardado: guarda e continua para trás;
+    - mês igual ao guardado: pára (os anteriores já estão em dia);
+    - erro do servidor / rede / login: pára e diz porquê.
+    Devolve (resumo, erro): resumo = [{'period','status','n'}], erro = PortalError ou None.
+    """
+    progress = progress or (lambda e: None)
+    summary = []
+    current = {"period": start}
+
+    def prog(e):
+        progress(dict(e, period=current["period"]))
+
+    client = MimufClient(base=base, log=lambda m: prog({"msg": m}))
+    missing = 0
+    try:
+        client.login(user, password)
+        first_year = None
+        for period in _months_back(start, AUTO_MAX_MONTHS):
+            if first_year and period[:4] != first_year:
+                # não passa para o ano anterior ao do mês mais recente encontrado
+                summary.append({"period": period, "status": "year_start"})
+                break
+            current["period"] = period
+            try:
+                res = fetch_period(client, period, prog, r01_cache, dump)
+            except PortalError as e:
+                if e.kind in ("no_month", "empty") and not any(x["status"] in ("new", "changed", "same") for x in summary):
+                    summary.append({"period": period, "status": "unavailable"})
+                    missing += 1
+                    if missing >= AUTO_MAX_MISSING:
+                        summary.append({"period": period, "status": "gave_up", "n": missing})
+                        break
+                    continue
+                summary.append({"period": period, "status": "error", "kind": e.kind})
+                return summary, e
+            first_year = first_year or period[:4]
+            old = load_stored(period)
+            n = compare_runs(old, res) if old else None
+            if old and n == 0:
+                summary.append({"period": period, "status": "same"})
+                break
+            save(res)
+            summary.append({"period": period, "status": "changed" if old else "new", "n": n or 0,
+                            "avisos": res.get("avisos") or []})
+        else:
+            summary.append({"period": current["period"], "status": "limit", "n": AUTO_MAX_MONTHS})
+        return summary, None
     finally:
         client.logout()

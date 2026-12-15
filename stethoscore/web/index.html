@@ -63,7 +63,10 @@
   <form method="dialog" id="fetchForm" class="dlg-body">
     <h2 data-i18n="fetch_title">Obter dados do MIM@UF</h2>
     <p class="muted" data-i18n="fetch_desc">Relatório P02.01.R03 · Indicadores por lista de utentes de médico (FLUTUANTE).</p>
-    <label class="field"><span data-i18n="f_month">Mês</span><select id="fMonth"></select></label>
+    <fieldset class="modes">
+      <label class="check mode"><input type="radio" name="fMode" value="auto" checked> <span><b data-i18n="mode_auto">Atualizar automaticamente</b><small data-i18n="mode_auto_d">Começa no mês atual e recua até encontrar relatórios. Guarda os meses novos ou alterados e pára quando um mês já guardado está igual.</small></span></label>
+      <label class="check mode"><input type="radio" name="fMode" value="single"> <span><b data-i18n="mode_single">Só um mês</b></span> <select id="fMonth" aria-label="Mês"></select></label>
+    </fieldset>
     <label class="field"><span data-i18n="f_user">Utilizador</span><input id="fUser" autocomplete="username" required></label>
     <label class="field"><span data-i18n="f_pass">Password</span><input id="fPass" type="password" autocomplete="current-password"></label>
     <p id="savedPassNote" class="note hidden"><span data-i18n="saved_pass">Password guardada neste computador. Deixe em branco para a usar ·</span> <a href="#" id="forgetPass" data-i18n="forget">esquecer</a></p>
@@ -83,7 +86,9 @@
     <div class="progress"><div id="progBar"></div></div>
     <p id="progMsg" class="muted">A preparar…</p>
     <p id="progError" class="error hidden"></p>
-    <div class="dlg-actions"><button class="btn hidden" id="progClose" data-i18n="close">Fechar</button></div>
+    <ul id="progSummary" class="prog-summary hidden"></ul>
+    <p id="progWarn" class="warnbox hidden"></p>
+    <div class="dlg-actions"><button class="btn" id="progStop" data-i18n="stop">Parar</button><button class="btn hidden" id="progClose" data-i18n="close">Fechar</button></div>
   </div>
 </dialog>
 

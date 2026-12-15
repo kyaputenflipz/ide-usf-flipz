@@ -19,7 +19,7 @@ A última versão do `Stethoscore.exe` está em **[Releases](../../releases/late
 ## Como sai uma versão nova
 
 1. As alterações são propostas num *pull request*; o GitHub compila o `.exe` para teste (separador **Checks** → *Artifacts*).
-2. Quando o pull request é aceite (**Merge**) e a versão em `ide_app/app.py` (`VERSION = "x.y.z"`) é nova,
+2. Quando o pull request é aceite (**Merge**) e a versão em `stethoscore/app.py` (`VERSION = "x.y.z"`) é nova,
    o GitHub publica automaticamente a versão `vx.y.z` com o `.exe` e o texto de `NOVIDADES.md`.
 3. Os programas instalados mostram o botão **Nova versão** e atualizam-se com um clique.
 
@@ -27,11 +27,11 @@ Para compilar à mão num PC com Python: `build.bat`.
 
 ## Estrutura
 
-- `ide_app/app.py` – servidor local e janela (Edge em modo aplicação), definições, PDF, atualizações
-- `ide_app/portal.py` – ligação ao MIM@UF (MicroStrategy) só com pedidos HTTP
-- `ide_app/updater.py` – verificação e instalação de versões novas
-- `ide_app/web/` – interface
-- `ide_app/default_indicators.json` – indicadores, limites e pesos de origem
+- `stethoscore/app.py` – servidor local e janela (Edge em modo aplicação), definições, PDF, atualizações
+- `stethoscore/portal.py` – ligação ao MIM@UF (MicroStrategy) só com pedidos HTTP
+- `stethoscore/updater.py` – verificação e instalação de versões novas
+- `stethoscore/web/` – interface
+- `stethoscore/default_indicators.json` – indicadores, limites e pesos de origem
 
 ## Licença
 

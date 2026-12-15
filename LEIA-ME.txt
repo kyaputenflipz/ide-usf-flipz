@@ -1,9 +1,9 @@
-﻿Stethoscore 1.1.0 - Índice de Desempenho por médico (MIM@UF)
+Stethoscore 1.1.0 - Índice de Desempenho por médico (MIM@UF)
 =============================================================
 
 OBTER O PROGRAMA
 - O Stethoscore.exe é criado automaticamente pelo GitHub:
-  https://github.com/kyaputenflipz/ide-usf-flipz/releases/latest
+  https://github.com/kyaputenflipz/stethoscore/releases/latest
 - (Alternativa: num PC com Python, duplo clique em build.bat -> pasta dist.)
 
 ATUALIZAÇÕES
@@ -14,10 +14,15 @@ ATUALIZAÇÕES
   pode falhar: feche-o nos outros computadores e tente outra vez.
 
 USAR NO COMPUTADOR DO TRABALHO
-1. Copie  Stethoscore.exe  para a pasta que quiser (ex.: Downloads\ide_flipz).
+1. Copie  Stethoscore.exe  para a pasta que quiser (ex.: Downloads\Stethoscore).
 2. Duplo clique. Abre uma janela do Edge com o programa.
    (Se aparecer "O Windows protegeu o PC": Mais informações -> Executar mesmo assim.)
-3. Escolha o mês, clique em "Obter dados", introduza o utilizador e a password do MIM@UF.
+3. Clique em "Obter dados", introduza o utilizador e a password do MIM@UF e escolha:
+   - "Atualizar automaticamente" (recomendado): começa no mês atual e recua até encontrar
+     relatórios; guarda os meses novos ou alterados e pára quando um mês já guardado está igual.
+     Da primeira vez vai buscar os meses todos do ano, o que pode demorar (há botão Parar).
+   - "Só um mês": obtém apenas o mês escolhido.
+   Se o MIM@UF der erro, a app diz se é falta de relatório ou um problema do servidor deles.
 4. Veja a visão geral da USF e cada médico. "PDF" cria o relatório completo.
    Os internamentos evitáveis (365) são da unidade e vêm do P02.01.R01, do último mês
    com dados (chegam com meses de atraso); podem ser corrigidos à mão.

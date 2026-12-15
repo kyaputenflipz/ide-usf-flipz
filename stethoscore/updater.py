@@ -20,7 +20,7 @@ import time
 import urllib.request
 
 UA = "Stethoscore-updater"
-API = os.environ.get("IDE_FLIPZ_GITHUB_API", "https://api.github.com")   # alterável só para testes
+API = os.environ.get("STETHOSCORE_GITHUB_API", "https://api.github.com")   # alterável só para testes
 CHECK_EVERY = 6 * 3600          # no máximo uma pergunta ao GitHub a cada 6 horas
 MIN_EXE_SIZE = 1_000_000
 

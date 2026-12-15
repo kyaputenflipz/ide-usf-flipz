@@ -278,6 +278,19 @@ html[data-theme="dark"] .s-ic.xx { background: #000; border: 1px solid #333; }
 .s-ic.ig { background: linear-gradient(45deg, #f9a825, #e1306c 55%, #833ab4); }
 .s-ic.li { background: #0a66c2; font-family: Arial, sans-serif; font-size: 15px; }
 
+/* obter dados: modos e resumo */
+input[type=radio], input[type=checkbox] { accent-color: var(--accent); }
+.modes { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; }
+.check.mode { align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); flex-wrap: wrap; }
+.check.mode span { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 180px; }
+.check.mode small { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.check.mode select { min-width: 160px; }
+.prog-summary { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.prog-summary li { display: flex; gap: 10px; align-items: baseline; font-size: 13px; }
+.prog-summary li b { min-width: 120px; }
+.prog-summary .st-new, .prog-summary .st-changed { color: var(--good); }
+.prog-summary .st-same, .prog-summary .st-unavailable, .prog-summary .st-limit, .prog-summary .st-gave_up { color: var(--muted); }
+.prog-summary .st-error { color: var(--bad); }
 /* 1.1.0: atualizações, avisos e valores da unidade */
 .btn.update { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .btn.update:hover { background: var(--accent); color: var(--on-accent); }

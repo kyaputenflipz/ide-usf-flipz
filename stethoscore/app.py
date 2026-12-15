@@ -36,7 +36,7 @@ SOCIAL = {
     "linkedin": "https://www.linkedin.com/in/josefilipepinheiro/",
 }
 VERSION = "1.1.0"
-GITHUB_REPO = "kyaputenflipz/ide-usf-flipz"   # de onde vêm as atualizações
+GITHUB_REPO = "kyaputenflipz/stethoscore"   # de onde vêm as atualizações
 CONFIG_VERSION = 2
 
 
@@ -54,7 +54,7 @@ def exe_dir():
 
 
 def pick_data_dir():
-    override = os.environ.get("IDE_FLIPZ_DATA")
+    override = os.environ.get("STETHOSCORE_DATA")
     candidates = [override] if override else []
     candidates.append(os.path.join(exe_dir(), "Stethoscore - dados"))
     local = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
@@ -69,7 +69,7 @@ def pick_data_dir():
             return c
         except OSError:
             continue
-    return tempfile.mkdtemp(prefix="ide_usf_")
+    return tempfile.mkdtemp(prefix="stethoscore_")
 
 
 WEB = os.path.join(resource_dir(), "web")
@@ -311,7 +311,7 @@ def html_to_pdf(html: str, out_path: str):
     browsers = find_browsers()
     if not browsers:
         raise PdfEngineError(M("no_edge"))
-    tmpdir = tempfile.mkdtemp(prefix="ide_pdf_")
+    tmpdir = tempfile.mkdtemp(prefix="stethoscore_pdf_")
     src = os.path.join(tmpdir, "relatorio.html")
     with open(src, "w", encoding="utf-8") as f:
         f.write(html)
@@ -448,52 +448,84 @@ class Job:
     def __init__(self):
         self.lock = threading.Lock()
         self.state = {"running": False}
+        self.cancel = False
 
-    def start(self, user, password, period, base):
+    def start(self, user, password, period, base, mode="single"):
         with self.lock:
             if self.state.get("running"):
                 return False
-            self.state = {"running": True, "msg": M("p_prepare"), "done": 0, "total": 0,
-                          "period": period, "error": None, "finished": False}
-        threading.Thread(target=self._run, args=(user, password, period, base), daemon=True).start()
+            self.cancel = False
+            self.state = {"running": True, "msg": M("p_prepare"), "done": 0, "total": 0, "mode": mode,
+                          "period": period, "period_now": period, "error": None, "error_kind": None,
+                          "finished": False, "summary": [], "avisos": []}
+        threading.Thread(target=self._run, args=(user, password, period, base, mode), daemon=True).start()
         return True
+
+    def stop(self):
+        with self.lock:
+            if self.state.get("running"):
+                self.cancel = True
+                self.state["msg"] = M("cancelled")
 
     def _progress(self, e):
         with self.lock:
+            if self.cancel:
+                raise portal.Cancelled()
             self.state.update({k: v for k, v in e.items() if k in ("msg", "done", "total")})
+            if e.get("period"):
+                self.state["period_now"] = e["period"]
 
-    def _run(self, user, password, period, base):
+    @staticmethod
+    def _save(res):
+        old = load_run(res["period"]) or {}
+        res["manual"] = old.get("manual", {})
+        save_run(res)
+        for a in res.get("avisos") or []:
+            log(f"Aviso ({res['period']}): {a}")
+
+    def _run(self, user, password, period, base, mode):
+        cache = load_r01_cache()
         try:
-            cache = load_r01_cache()
-            res = portal.fetch_month(user, password, period, base=base, progress=self._progress,
-                                     r01_cache=cache, dump=dump_page)
-            save_r01_cache(cache)
-            old = load_run(period) or {}
-            res["manual"] = old.get("manual", {})
-            save_run(res)
-            for a in res.get("avisos") or []:
-                log("Aviso: " + a)
+            if mode == "auto":
+                summary, err = portal.fetch_auto(user, password, period, load_run, self._save, base=base,
+                                                 progress=self._progress, r01_cache=cache, dump=dump_page)
+                found = [x["period"] for x in summary if x["status"] in ("new", "changed", "same")]
+                avisos = sorted({a for x in summary for a in x.get("avisos", [])})
+                with self.lock:
+                    self.state.update({"running": False, "finished": err is None, "summary": summary,
+                                       "avisos": avisos, "latest": found[0] if found else None,
+                                       "error": str(err) if err else None,
+                                       "error_kind": getattr(err, "kind", None)})
+            else:
+                res = portal.fetch_month(user, password, period, base=base, progress=self._progress,
+                                         r01_cache=cache, dump=dump_page)
+                self._save(res)
+                with self.lock:
+                    self.state.update({"running": False, "finished": True, "msg": M("p_done"),
+                                       "avisos": res.get("avisos") or [], "latest": period})
+        except portal.Cancelled:
             with self.lock:
-                self.state.update({"running": False, "finished": True, "msg": M("p_done"),
-                                   "avisos": res.get("avisos") or []})
+                self.state.update({"running": False, "cancelled": True, "msg": M("cancelled")})
         except portal.PortalError as e:
             with self.lock:
-                self.state.update({"running": False, "error": str(e)})
+                self.state.update({"running": False, "error": str(e), "error_kind": e.kind})
         except Exception as e:  # erro inesperado
             log("Erro na obtenção\n" + traceback.format_exc())
             with self.lock:
                 self.state.update({"running": False, "error": M("unexpected", err=e, log=LOG_FILE)})
+        finally:
+            save_r01_cache(cache)
 
     def snapshot(self):
         with self.lock:
-            return dict(self.state)
+            return json.loads(json.dumps(self.state))
 
 
 JOB = Job()
-TOKEN = os.environ.get("IDE_FLIPZ_TOKEN") or secrets.token_urlsafe(16)
+TOKEN = os.environ.get("STETHOSCORE_TOKEN") or secrets.token_urlsafe(16)
 ADMIN_SESSIONS = set()
 LAST_PING = {"t": 0.0, "bye": 0.0, "start": time.time()}
-PORTAL_BASE = os.environ.get("IDE_FLIPZ_PORTAL", portal.BASE)
+PORTAL_BASE = os.environ.get("STETHOSCORE_PORTAL", portal.BASE)
 
 STATIC_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
                 ".js": "application/javascript; charset=utf-8", ".svg": "image/svg+xml",
@@ -618,7 +650,10 @@ class Handler(BaseHTTPRequestHandler):
                 pw = unprotect(cfg["saved_pass"])
             if not user or not pw:
                 return self._send(400, {"error": M("need_login")})
-            period = d.get("period") or ""
+            mode = "auto" if d.get("mode") == "auto" else "single"
+            period = d.get("period") or time.strftime("%Y-%m")
+            if mode == "auto":
+                period = time.strftime("%Y-%m")   # começa sempre no mês atual
             hist_path(period)  # valida
             if d.get("remember"):
                 cfg["saved_user"] = user
@@ -627,8 +662,11 @@ class Handler(BaseHTTPRequestHandler):
                 cfg["saved_user"] = user if d.get("remember_user", True) else ""
                 cfg["saved_pass"] = ""
             save_config(cfg)
-            if not JOB.start(user, pw, period, PORTAL_BASE):
+            if not JOB.start(user, pw, period, PORTAL_BASE, mode):
                 return self._send(409, {"error": M("busy")})
+            return self._send(200, {"ok": True})
+        if path == "/api/cancel":
+            JOB.stop()
             return self._send(200, {"ok": True})
         if path == "/api/update/apply":
             return self._apply_update()
@@ -776,8 +814,8 @@ def _restart(exe):
     time.sleep(0.5)
     env = {k: v for k, v in os.environ.items()
            if not k.startswith("_PYI_") and k not in ("_MEIPASS2",)}
-    env.update({"PYINSTALLER_RESET_ENVIRONMENT": "1", "IDE_FLIPZ_PORT": str(SERVER["port"]),
-                "IDE_FLIPZ_TOKEN": TOKEN, "IDE_FLIPZ_REUSE": "1"})
+    env.update({"PYINSTALLER_RESET_ENVIRONMENT": "1", "STETHOSCORE_PORT": str(SERVER["port"]),
+                "STETHOSCORE_TOKEN": TOKEN, "STETHOSCORE_REUSE": "1"})
     flags = (0x00000008 | 0x00000200) if os.name == "nt" else 0   # DETACHED_PROCESS | NEW_PROCESS_GROUP
     try:
         subprocess.Popen([exe], env=env, cwd=os.path.dirname(exe), close_fds=True, creationflags=flags)
@@ -811,17 +849,17 @@ def watchdog(server):
 
 
 def bind_server():
-    port = int(os.environ.get("IDE_FLIPZ_PORT", "0"))
+    port = int(os.environ.get("STETHOSCORE_PORT", "0"))
     # Depois de uma atualização, a versão anterior pode ainda estar a libertar a porta.
-    end = time.time() + (20 if os.environ.get("IDE_FLIPZ_REUSE") else 0)
+    end = time.time() + (20 if os.environ.get("STETHOSCORE_REUSE") else 0)
     while True:
         try:
             return ThreadingHTTPServer(("127.0.0.1", port), Handler)
         except OSError:
             if time.time() > end:
-                if os.environ.get("IDE_FLIPZ_REUSE"):
+                if os.environ.get("STETHOSCORE_REUSE"):
                     port = 0          # não deu: abre numa porta nova, com janela nova
-                    os.environ.pop("IDE_FLIPZ_REUSE", None)
+                    os.environ.pop("STETHOSCORE_REUSE", None)
                     continue
                 raise
             time.sleep(0.3)
@@ -834,10 +872,10 @@ def main():
     url = f"http://127.0.0.1:{port}/?t={TOKEN}"
     log(f"Início v{VERSION} em {url.split('?')[0]} ; dados em {DATA}")
     threading.Thread(target=lambda: (time.sleep(5), updater.cleanup_old()), daemon=True).start()
-    if os.environ.get("IDE_FLIPZ_NO_WINDOW"):
+    if os.environ.get("STETHOSCORE_NO_WINDOW"):
         print(url, flush=True)
     else:
-        if not os.environ.get("IDE_FLIPZ_REUSE"):
+        if not os.environ.get("STETHOSCORE_REUSE"):
             open_window(url)
         threading.Thread(target=watchdog, args=(server,), daemon=True).start()
     server.serve_forever()

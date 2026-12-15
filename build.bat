@@ -19,9 +19,9 @@ echo  [1/2] A instalar o PyInstaller...
 if errorlevel 1 goto erro
 echo  [2/2] A criar o Stethoscore.exe (demora 1-2 minutos)...
 %PY% -m PyInstaller --noconfirm --clean --onefile --windowed --log-level WARN ^
-  --name "Stethoscore" --icon "ide_app\icon.ico" ^
-  --add-data "ide_app\web;web" --add-data "ide_app\default_indicators.json;." ^
-  --paths ide_app ide_app\app.py
+  --name "Stethoscore" --icon "stethoscore\icon.ico" ^
+  --add-data "stethoscore\web;web" --add-data "stethoscore\default_indicators.json;." ^
+  --paths stethoscore stethoscore\app.py
 if errorlevel 1 goto erro
 rmdir /s /q build >nul 2>nul
 del /q "Stethoscore.spec" >nul 2>nul

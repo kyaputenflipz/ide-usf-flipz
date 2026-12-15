@@ -631,51 +631,71 @@ function openFetch() {
   $("#savedPassNote").classList.toggle("hidden", !S.hasSavedPass);
   $("#fRemember").checked = S.hasSavedPass;
   $("#fetchError").classList.add("hidden");
+  $("#fMonth").onchange = () => { const r = $("input[name=fMode][value=single]"); if (r) r.checked = true; };
   dlg.showModal();
   ($("#fUser").value ? $("#fPass") : $("#fUser")).focus();
 }
 async function startFetch(e) {
   e.preventDefault();
   const user = $("#fUser").value.trim(), password = $("#fPass").value, period = $("#fMonth").value;
+  const mode = ($("input[name=fMode]:checked")?.value) || "auto";
   const err = $("#fetchError");
   if (!user || (!password && !S.hasSavedPass)) { err.textContent = T("need_login"); err.classList.remove("hidden"); return; }
   try {
-    await api("/api/fetch", { user, password, period, remember: $("#fRemember").checked, use_saved: !password && S.hasSavedPass });
+    await api("/api/fetch", { user, password, period, mode, remember: $("#fRemember").checked, use_saved: !password && S.hasSavedPass });
   } catch (ex) { err.textContent = ex.message; err.classList.remove("hidden"); return; }
   S.savedUser = user; S.hasSavedPass = $("#fRemember").checked && (S.hasSavedPass || !!password);
   $("#dlgFetch").close();
-  S.period = period;
-  showProgress(period);
+  showProgress(period, mode);
 }
-function showProgress(period) {
+function summaryHTML(list) {
+  return (list || []).map(x => {
+    const txt = x.status === "changed" ? T("st_changed", x.n) : x.status === "gave_up" ? T("st_gave_up", x.n)
+      : x.status === "limit" ? T("st_limit", x.n) : x.status === "error" ? T("st_error", x.kind) : T("st_" + x.status);
+    const lbl = ["gave_up", "limit", "year_start"].includes(x.status) ? "" : esc(periodLabel(x.period));
+    return `<li><b>${lbl}</b><span class="st-${esc(x.status)}">${esc(txt)}</span></li>`;
+  }).join("");
+}
+function showProgress(period, mode) {
   const dlg = $("#dlgProgress");
-  $("#progTitle").textContent = T("prog_title", periodLabel(period));
+  const auto = mode === "auto";
+  $("#progTitle").textContent = auto ? T("prog_auto") : T("prog_title", periodLabel(period));
   $("#progMsg").textContent = T("preparing");
   $("#progError").className = "error hidden";
-  $("#progClose").classList.add("hidden");
+  $("#progWarn").classList.add("hidden");
+  $("#progSummary").classList.add("hidden"); $("#progSummary").innerHTML = "";
+  $("#progClose").classList.add("hidden"); $("#progStop").classList.remove("hidden"); $("#progStop").disabled = false;
   $(".progress").classList.add("indet");
   $("#progBar").style.width = "0";
   if (!dlg.open) dlg.showModal();
   const poll = async () => {
     let st;
     try { st = await api("/api/progress"); } catch (e) { return setTimeout(poll, 1500); }
-    $("#progMsg").textContent = st.msg || "";
+    const prefix = st.mode === "auto" && st.period_now ? periodLabel(st.period_now) + " · " : "";
+    $("#progMsg").textContent = prefix + (st.msg || "");
     if (st.total) { $(".progress").classList.remove("indet"); $("#progBar").style.width = `${Math.round(st.done / st.total * 100)}%`; }
     if (st.running) return setTimeout(poll, 700);
+    // terminou
+    $("#progStop").classList.add("hidden"); $("#progClose").classList.remove("hidden");
+    $(".progress").classList.remove("indet");
+    await refreshState();
+    if (st.latest) await loadPeriod(st.latest);
+    if (st.summary?.length) { $("#progSummary").innerHTML = summaryHTML(st.summary); $("#progSummary").classList.remove("hidden"); }
     if (st.error) {
-      $("#progTitle").textContent = T("prog_fail");
-      $("#progError").textContent = st.error; $("#progError").classList.remove("hidden");
-      $("#progClose").classList.remove("hidden"); $(".progress").classList.remove("indet");
+      $("#progTitle").textContent = st.summary?.some(x => x.status === "new" || x.status === "changed") ? T("prog_partial") : T("prog_fail");
+      $("#progError").textContent = st.error;
+      $("#progError").className = "error";
+      $("#progMsg").textContent = "";
       return;
     }
-    await refreshState();
-    await loadPeriod(period);
+    if (st.cancelled) { $("#progTitle").textContent = T("prog_stopped"); $("#progMsg").textContent = ""; return; }
+    $("#progBar").style.width = "100%";
     if (st.avisos?.length) {
-      $("#progTitle").textContent = T("prog_warn");
+      $("#progWarn").textContent = st.avisos.join("\n"); $("#progWarn").classList.remove("hidden");
+    }
+    if (st.mode === "auto" || st.avisos?.length) {
+      $("#progTitle").textContent = st.avisos?.length ? T("prog_warn") : T("prog_done");
       $("#progMsg").textContent = "";
-      const box = $("#progError"); box.textContent = st.avisos.join("\n");
-      box.className = "warnbox"; $("#progClose").classList.remove("hidden");
-      $(".progress").classList.remove("indet"); $("#progBar").style.width = "100%";
       return;
     }
     dlg.close();
@@ -912,13 +932,14 @@ async function init() {
   $("#fetchCancel").onclick = () => $("#dlgFetch").close();
   $("#forgetPass").onclick = async e => { e.preventDefault(); await api("/api/forget", {}); S.hasSavedPass = false; $("#savedPassNote").classList.add("hidden"); $("#fRemember").checked = false; toast(T("t_forgot")); };
   $("#progClose").onclick = () => $("#dlgProgress").close();
+  $("#progStop").onclick = () => { $("#progStop").disabled = true; api("/api/cancel", {}).catch(() => {}); };
   $("#btnPdf").onclick = openExportDialog;
   $("#btnSettings").onclick = openSettings;
   $("#authorBtn").onclick = () => $("#dlgAuthor").showModal();
   $("#authorClose").onclick = () => $("#dlgAuthor").close();
   $$("[data-social]").forEach(b => b.onclick = () => api("/api/open_link", { key: b.dataset.social }).catch(() => {}));
   $("#btnTheme").onclick = () => setTheme({ auto: "light", light: "dark", dark: "auto" }[S.cfg.theme || "auto"]);
-  if (st.job?.running) showProgress(st.job.period);
+  if (st.job?.running) showProgress(st.job.period, st.job.mode);
   $("#btnUpdate").onclick = openUpdate;
   $("#checkUpd").onclick = () => checkUpdate(true);
   $("#updLater").onclick = () => $("#dlgUpdate").close();

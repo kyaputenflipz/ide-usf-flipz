@@ -5,8 +5,8 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "ide_app"))
-os.environ["IDE_FLIPZ_DATA"] = tempfile.mkdtemp()
+sys.path.insert(0, os.path.join(HERE, "..", "stethoscore"))
+os.environ["STETHOSCORE_DATA"] = tempfile.mkdtemp()
 
 import portal   # noqa: E402
 import updater  # noqa: E402
@@ -29,13 +29,22 @@ def test_months_back():
     assert list(portal._months_back("2026-02", 3)) == ["2026-02", "2026-01", "2025-12"]
 
 
+def test_compare_runs():
+    a = {"doctors": [{"raw_name": "X", "rows": {"c1": {"num": 1, "den": 2, "valor": 50.0}}}]}
+    b = {"doctors": [{"raw_name": "X", "rows": {"c1": {"num": 1, "den": 2, "valor": 50.0}}}]}
+    assert portal.compare_runs(a, b) == 0
+    b["doctors"][0]["rows"]["c1"]["valor"] = 51.0
+    b["doctors"][0]["rows"]["c2"] = {"num": 0, "den": 0, "valor": None}
+    assert portal.compare_runs(a, b) == 2
+
+
 def test_versions():
     assert updater.parse_version("v1.10.0") > updater.parse_version("1.9.3")
     assert updater.parse_version("1.1") == (1, 1, 0)
 
 
 def test_default_indicators():
-    with open(os.path.join(HERE, "..", "ide_app", "default_indicators.json"), encoding="utf-8") as f:
+    with open(os.path.join(HERE, "..", "stethoscore", "default_indicators.json"), encoding="utf-8") as f:
         ind = json.load(f)
     assert len(ind) == 43
     assert abs(sum(i["peso"] for i in ind) - 100) < 1e-6
