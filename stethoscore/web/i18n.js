@@ -85,7 +85,7 @@
       // obter dados
       need_login: "Indique o utilizador e a password.", prog_title: p => `A obter ${p}…`, preparing: "A preparar…",
       prog_fail: "Não foi possível obter os dados", t_updated: p => `Dados de ${p} atualizados`, t_forgot: "Password esquecida",
-      prog_warn: "Dados obtidos, com avisos",
+      prog_warn: "Dados obtidos, com avisos", bi_open: "Abrir a ficha do indicador no BI-CSP (como é calculado, critérios, notas)",
       mode_auto: "Atualizar automaticamente", mode_single: "Só um mês",
       mode_auto_d: "Começa no mês atual e recua até encontrar relatórios. Guarda os meses novos ou alterados e pára quando um mês já guardado está igual.",
       stop: "Parar", prog_auto: "A atualizar os dados…", prog_done: "Atualização concluída", prog_stopped: "Parado",
@@ -208,7 +208,7 @@
       cancel: "Cancel", close: "Close", save: "Save",
       need_login: "Enter the username and password.", prog_title: p => `Fetching ${p}…`, preparing: "Preparing…",
       prog_fail: "Couldn't fetch the data", t_updated: p => `${p} data updated`, t_forgot: "Password forgotten",
-      prog_warn: "Data fetched, with warnings",
+      prog_warn: "Data fetched, with warnings", bi_open: "Open the indicator's BI-CSP page (how it's calculated, criteria, notes)",
       mode_auto: "Update automatically", mode_single: "One month only",
       mode_auto_d: "Starts at the current month and goes back until it finds reports. Saves new or changed months and stops when a saved month is unchanged.",
       stop: "Stop", prog_auto: "Updating data…", prog_done: "Update finished", prog_stopped: "Stopped",

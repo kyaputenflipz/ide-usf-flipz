@@ -392,7 +392,7 @@ function renderOverview(docs) {
   S.cfg.indicators.forEach((ind, k) => {
     if (ind.dimensao !== lastDim) { lastDim = ind.dimensao; h += `<tr class="dim-row"><td colspan="${byIde.length + 4}">${esc(window.I18N.dim(ind.dimensao))}</td></tr>`; }
     const nm = byIde[0].items[k].name;
-    h += `<tr><td><span class="ind-code">${esc(ind.codigo)}</span><span class="ind-name">${esc(nm)}</span>${ind.manual ? `<span class="tag-manual">${T("tag_manual")}</span>` : ""}</td>
+    h += `<tr><td>${codeHTML(ind.codigo, false)}<span class="ind-name">${esc(nm)}</span>${ind.manual ? `<span class="tag-manual">${T("tag_manual")}</span>` : ""}</td>
       <td class="num">${fmt(+ind.peso)}</td><td class="range">${rangeExpected(ind)}</td>
       ${byIde.map(d => { const it = d.items[k]; return `<td class="cell ${it.status}">${it.value === null ? "—" : fmt(it.value, it.value >= 100 ? 0 : it.value >= 10 ? 1 : 2)}</td>`; }).join("")}
       <td class="cell none">${fmt(docs[0].medians[ind.codigo], 1)}</td></tr>`;
@@ -423,6 +423,18 @@ function doctorHeroHTML(d) {
       <div class="row"><span>${T("prof_administrativos")}</span><b>${money(d.incentives.administrativos)}</b></div>
     </div></div>`;
 }
+/* Ficha do indicador no BI-CSP: o número do meio do código é o id (2013.095.01 → 95) */
+const BI_URL = "https://sdm.min-saude.pt/bi.aspx?id=";
+function biId(code) {
+  const m = /^\d{4}\.(\d{1,4})\.\d{2}/.exec(String(code || ""));
+  return m ? parseInt(m[1], 10) : null;
+}
+function codeHTML(code, printable) {
+  const id = biId(code);
+  if (!id) return `<span class="ind-code">${esc(code)}</span>`;
+  if (printable) return `<a class="ind-code" href="${BI_URL}${id}">${esc(code)}</a>`;
+  return `<a class="ind-code bi-link" href="#" data-bi="${id}" title="${esc(T("bi_open"))}">${esc(code)}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>`;
+}
 function indicatorTableHTML(d, printable) {
   let h = `<table><thead><tr><th>${T("th_indicator")}</th><th class="num">${T("th_result")}</th><th>${T("th_expected")}</th><th>${T("th_acceptable")}</th><th class="num">${T("th_score")}</th><th class="num">${T("th_weight")}</th><th class="num">${T("th_points")}</th></tr></thead><tbody>`;
   let lastDim = null;
@@ -441,7 +453,7 @@ function indicatorTableHTML(d, printable) {
     }
     const sc = it.ratio * 2;
     const unitNote = it.row?.unidade && it.source !== "manual" ? `<span class="unit-note">${esc(T("unit_note", it.row.periodo))}</span>` : "";
-    h += `<tr><td><span class="ind-code">${esc(it.ind.codigo)}</span><span class="ind-name">${esc(it.name)}</span>${it.ind.manual ? `<span class="tag-manual">${T("tag_manual")}</span>` : ""}${unitNote}</td>
+    h += `<tr><td>${codeHTML(it.ind.codigo, printable)}<span class="ind-name">${esc(it.name)}</span>${it.ind.manual ? `<span class="tag-manual">${T("tag_manual")}</span>` : ""}${unitNote}</td>
       <td class="num">${res}</td><td class="range">${rangeExpected(it.ind)}</td><td class="range">${rangeAccepted(it.ind)}</td>
       <td class="num"><span class="score-bar"><i style="width:${it.ratio * 100}%"></i></span>${fmt(sc, 2)}</td>
       <td class="num">${fmt(+it.ind.peso)}</td><td class="num"><b>${fmt(it.points, 2)}</b></td></tr>`;
@@ -941,6 +953,13 @@ async function init() {
   $("#btnTheme").onclick = () => setTheme({ auto: "light", light: "dark", dark: "auto" }[S.cfg.theme || "auto"]);
   if (st.job?.running) showProgress(st.job.period, st.job.mode);
   $("#btnUpdate").onclick = openUpdate;
+  // código do indicador → ficha no BI-CSP (abre no browser normal)
+  document.addEventListener("click", ev => {
+    const a = ev.target.closest && ev.target.closest("a[data-bi]");
+    if (!a) return;
+    ev.preventDefault();
+    api("/api/open_bi", { id: +a.dataset.bi }).catch(() => {});
+  });
   $("#checkUpd").onclick = () => checkUpdate(true);
   $("#updLater").onclick = () => $("#dlgUpdate").close();
   $("#updGo").onclick = applyUpdate;
