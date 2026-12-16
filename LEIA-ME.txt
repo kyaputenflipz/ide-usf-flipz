@@ -1,4 +1,4 @@
-﻿Stethoscore 1.2.0 - Índice de Desempenho por médico (MIM@UF)
+﻿Stethoscore 1.2.1 - Índice de Desempenho por médico (MIM@UF)
 =============================================================
 
 OBTER O PROGRAMA

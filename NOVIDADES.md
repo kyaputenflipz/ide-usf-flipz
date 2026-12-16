@@ -1,2 +1,1 @@
-- Clique no código de um indicador (por exemplo 2013.095.01) para abrir a ficha desse indicador no BI-CSP, com a forma de cálculo, os critérios e as notas.
-- Nos PDF, os códigos dos indicadores também são ligações para o BI-CSP.
+- Corrigida a atualização automática quando o Stethoscore está numa pasta partilhada da rede: a app fecha-se, troca o ficheiro e volta a abrir sozinha.
