@@ -38,7 +38,7 @@ jobs:
 
       - name: Testes rápidos
         shell: bash
-        run: python -m compileall -q stethoscore && python tests/test_basico.py
+        run: python -m compileall -q stethoscore && python tests/test_basico.py && python tests/test_troca_windows.py
 
       - name: Compilar (PyInstaller)
         shell: cmd

@@ -4,8 +4,11 @@ Como funciona:
 1. check() pergunta ao GitHub qual é a última versão publicada
    (https://api.github.com/repos/<repo>/releases/latest) e compara com a atual.
 2. apply() descarrega o .exe novo para junto do atual, muda o nome do atual
-   para "Stethoscore.exe.old" (o Windows deixa mudar o nome a um programa aberto),
-   põe o novo no lugar e arranca-o. O ficheiro .old é apagado no próximo arranque.
+   para "Stethoscore.exe.old" (num disco local o Windows deixa mudar o nome a um
+   programa aberto), põe o novo no lugar e arranca-o. O .old é apagado no próximo arranque.
+3. Numa pasta de rede o Windows não deixa mexer no .exe enquanto está aberto: aí
+   swap_script() prepara um pequeno script que espera que a app feche, troca o
+   ficheiro e volta a abri-la.
 
 Não precisa de direitos de administrador: só escreve na pasta onde está o .exe.
 """
@@ -110,6 +113,41 @@ def download(asset_url, dest, progress=None):
     if head != b"MZ" or os.path.getsize(dest) < MIN_EXE_SIZE:
         os.remove(dest)
         raise UpdateError("o ficheiro descarregado não é um programa válido")
+
+
+def swap_script(new_file, log_file=None, tries=90):
+    """Cria (em %TEMP%) um .cmd que espera que o .exe fique livre, põe o novo no lugar
+    e arranca-o. Devolve o caminho do script."""
+    import tempfile
+    exe = current_exe()
+    def q(p):   # % tem significado especial em .cmd
+        return str(p).replace("%", "%%")
+    log_line = (f'>>"{q(log_file)}" echo %date% %time% Atualizacao: o .exe continuou ocupado (aberto noutro computador?)'
+                if log_file else "rem")
+    script = "\r\n".join([
+        "@echo off",
+        "chcp 65001 >nul",
+        f'set "EXE={q(exe)}"',
+        f'set "NEW={q(new_file)}"',
+        "set /a N=0",
+        ":loop",
+        'move /y "%NEW%" "%EXE%" >nul 2>&1 && goto ok',
+        "set /a N+=1",
+        f"if %N% geq {int(tries)} goto fail",
+        "ping -n 2 127.0.0.1 >nul",
+        "goto loop",
+        ":ok",
+        'start "" "%EXE%"',
+        '(goto) 2>nul & del "%~f0"',
+        ":fail",
+        log_line,
+        '(goto) 2>nul & del "%~f0"',
+        "",
+    ])
+    path = os.path.join(tempfile.gettempdir(), "stethoscore_atualizar_%d.cmd" % os.getpid())
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(script)
+    return path
 
 
 def swap(new_file):

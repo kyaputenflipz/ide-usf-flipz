@@ -35,7 +35,7 @@ SOCIAL = {
     "instagram": "https://www.instagram.com/kyaputenflipz/",
     "linkedin": "https://www.linkedin.com/in/josefilipepinheiro/",
 }
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 GITHUB_REPO = "kyaputenflipz/stethoscore"   # de onde vêm as atualizações
 CONFIG_VERSION = 2
 
@@ -805,20 +805,25 @@ def _apply_update_impl(handler):
         new_file = updater.current_exe() + ".new"
         log(f"A descarregar a versão {info['latest']} de {info['asset']}")
         updater.download(info["asset"], new_file)
-        exe = updater.swap(new_file)
-    except PermissionError:
-        log("Atualização: sem permissão para substituir\n" + traceback.format_exc())
-        return handler._send(200, {"ok": False, "error": M("upd_locked"), "page": info.get("page")})
+        script = None
+        try:
+            exe = updater.swap(new_file)
+        except OSError:
+            # Pasta de rede: o .exe está bloqueado enquanto a app corre. Troca-se depois de fechar.
+            log("Atualização: o .exe está em uso; a trocar depois de fechar\n" + traceback.format_exc())
+            exe = updater.current_exe()
+            script = updater.swap_script(new_file, log_file=LOG_FILE)
     except Exception as e:
         log("Atualização falhou\n" + traceback.format_exc())
         return handler._send(200, {"ok": False, "error": M("upd_fail", err=e)})
     log(f"Atualizado para {info['latest']}; a reiniciar")
     handler._send(200, {"ok": True, "latest": info["latest"]})
-    threading.Thread(target=_restart, args=(exe,), daemon=True).start()
+    threading.Thread(target=_restart, args=(exe, script), daemon=True).start()
 
 
-def _restart(exe):
-    """Arranca a versão nova no mesmo endereço (a janela aberta só precisa de recarregar)."""
+def _restart(exe, script=None):
+    """Arranca a versão nova no mesmo endereço (a janela aberta só precisa de recarregar).
+    Com `script`, é o script que espera que esta app feche, troca o .exe e o arranca."""
     time.sleep(0.5)
     env = {k: v for k, v in os.environ.items()
            if not k.startswith("_PYI_") and k not in ("_MEIPASS2",)}
@@ -826,7 +831,12 @@ def _restart(exe):
                 "STETHOSCORE_TOKEN": TOKEN, "STETHOSCORE_REUSE": "1"})
     flags = (0x00000008 | 0x00000200) if os.name == "nt" else 0   # DETACHED_PROCESS | NEW_PROCESS_GROUP
     try:
-        subprocess.Popen([exe], env=env, cwd=os.path.dirname(exe), close_fds=True, creationflags=flags)
+        if script:
+            no_window = (0x08000000 | 0x00000200) if os.name == "nt" else 0   # CREATE_NO_WINDOW | NEW_PROCESS_GROUP
+            subprocess.Popen(["cmd.exe", "/c", script], env=env, cwd=os.path.dirname(script),
+                             close_fds=True, creationflags=no_window)
+        else:
+            subprocess.Popen([exe], env=env, cwd=os.path.dirname(exe), close_fds=True, creationflags=flags)
     except OSError:
         log("Não foi possível arrancar a versão nova\n" + traceback.format_exc())
     srv = SERVER.get("server")

@@ -923,7 +923,7 @@ async function applyUpdate() {
       const x = await fetch("/api/state", { headers: { "X-Token": window.IDE_TOKEN }, cache: "no-store" });
       if (x.ok) { const j = await x.json(); if (j.version && j.version !== window.IDE_VERSION) return location.reload(); }
     } catch (e) {}
-    if (Date.now() - started < 60000) setTimeout(tryReload, 1000);
+    if (Date.now() - started < 150000) setTimeout(tryReload, 1000);
     else { $("#updMsg").classList.add("hidden"); $("#updErr").textContent = T("upd_manual", S.update?.page || ""); $("#updErr").classList.remove("hidden"); $("#updLater").disabled = false; }
   };
   tryReload();
