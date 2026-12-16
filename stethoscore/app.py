@@ -35,7 +35,7 @@ SOCIAL = {
     "instagram": "https://www.instagram.com/kyaputenflipz/",
     "linkedin": "https://www.linkedin.com/in/josefilipepinheiro/",
 }
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 GITHUB_REPO = "kyaputenflipz/stethoscore"   # de onde vêm as atualizações
 CONFIG_VERSION = 2
 
@@ -693,6 +693,14 @@ class Handler(BaseHTTPRequestHandler):
             if url:
                 webbrowser.open(url)
             return self._send(200, {"ok": bool(url)})
+        if path == "/api/open_bi":
+            try:
+                bi = int(d.get("id"))
+            except (TypeError, ValueError):
+                bi = 0
+            if 0 < bi < 10000:   # só abre fichas do BI-CSP, nunca outro endereço
+                webbrowser.open(f"https://sdm.min-saude.pt/bi.aspx?id={bi}")
+            return self._send(200, {"ok": 0 < bi < 10000})
         if path == "/api/lang":
             cfg = load_config()
             if d.get("lang") in ("pt", "en"):
